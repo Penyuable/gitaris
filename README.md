@@ -14,6 +14,8 @@ npm run dev
 
 Open http://localhost:3000. On Windows PowerShell with restricted script execution, use `npm.cmd` / `npx.cmd`.
 
+Development output is stored in `.next-dev/` and production output in `.next/` to prevent a running dev server from overwriting production chunks. If port 3000 is occupied, Next.js development chooses the next available port printed in the terminal.
+
 No database setup is required for local play: the server saves authoritative state atomically in `.data/`, with a unique save cookie per browser. Do not delete this directory or clear the cookie if you want to keep your save. Every successful action is autosaved; the save button reloads the committed state. There is no offline progress.
 
 ## PostgreSQL
@@ -30,7 +32,11 @@ Prisma persists the complete simulation snapshot, inventory rows, and immutable 
 
 ## Play
 
-WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near stations, Tab opens inventory, Esc pauses, and 1–6 opens navigation shortcuts. Clickable station labels provide an alternative. Start with Rp25.000.000 and two starter instruments. Buy from Tokopaedi, wait for delivery, receive the package, complete six QC checks, set a selling price, display stock, and negotiate with arriving customers. A customer can buy or leave. Defects can be repaired or returned. Level 2 unlocks an additional rack.
+The shop occupies the entire viewport. Floating HUD panels show cash, level/XP, store status, time, reputation, and the current mission. There is no sidebar or scrolling website layout. The bottom item hotbar opens each management feature; the top-right fullscreen button enters browser fullscreen.
+
+WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near stations, Tab opens inventory, and Esc closes a panel or pauses. Keys 1–7 open inventory, marketplace, shipments, QC, customers, finances, and upgrades respectively. Clickable station labels provide an alternative. Start with Rp25.000.000 and two starter instruments. Buy from Tokopaedi, wait for delivery, receive the package, complete six QC checks, set a selling price, display stock, and negotiate with arriving customers. A customer can buy or leave. Defects can be repaired or returned. Level 2 unlocks an additional rack.
+
+Management panels contain keyboard focus and their own scroll area. The background world and HUD are inert while a panel is open. Three.js HTML labels live in a clipped, isolated stacking context with bounded z-index ranges, so scene text cannot render over inventory or other menus. Camera orbit and movement are disabled while a panel is open.
 
 One day is 20 real minutes; store hours are 09:00–21:00. Pause stops the clock. Customers have budgets and patience. Supplier prices, delivery times, and defect rates differ. Prices include shipping and repair costs in profit calculations. Finances show the current day's revenue in the HUD and total revenue, COGS, expenses, net profit, chart, and ledger in the dashboard.
 

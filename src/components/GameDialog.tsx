@@ -1,0 +1,105 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { X } from "lucide-react";
+import { useGame, type Panel } from "@/stores/game";
+
+const titles = {
+  market: "Tokopaedi",
+  inventory: "Inventori toko",
+  orders: "Pengiriman",
+  qc: "Quality control",
+  customers: "Pelanggan & kasir",
+  finance: "Keuangan toko",
+  upgrades: "Kembangkan toko",
+  help: "Panduan bermain",
+  pause: "Permainan dijeda",
+};
+
+export default function GameDialog({
+  panel,
+  children,
+}: {
+  panel: NonNullable<Panel>;
+  children: React.ReactNode;
+}) {
+  const setPanel = useGame((s) => s.setPanel);
+  const dialog = useRef<HTMLElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    close.current?.focus();
+    const trapFocus = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const targets = Array.from(
+        dialog.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+        ) ?? [],
+      ).filter((el) => el.getClientRects().length > 0);
+      if (!targets.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = targets[0],
+        last = targets[targets.length - 1];
+      if (
+        e.shiftKey &&
+        (document.activeElement === first ||
+          !dialog.current?.contains(document.activeElement))
+      ) {
+        e.preventDefault();
+        last.focus();
+      } else if (
+        !e.shiftKey &&
+        (document.activeElement === last ||
+          !dialog.current?.contains(document.activeElement))
+      ) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", trapFocus);
+    return () => {
+      document.removeEventListener("keydown", trapFocus);
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus();
+    };
+  }, []);
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setPanel(null);
+      }}
+    >
+      <section
+        ref={dialog}
+        className={`modal ${panel === "market" ? "wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="game-dialog-title"
+      >
+        <div className="modal-header">
+          <div>
+            <span className="eyebrow">
+              {panel === "pause"
+                ? "ISTIRAHAT SEJENAK"
+                : "SENAR · MANAJEMEN TOKO"}
+            </span>
+            <h2 id="game-dialog-title">{titles[panel]}</h2>
+          </div>
+          <button
+            ref={close}
+            className="icon-button"
+            onClick={() => setPanel(null)}
+            aria-label="Tutup panel"
+          >
+            <X size={21} />
+            <kbd>ESC</kbd>
+          </button>
+        </div>
+        <div className="modal-content">{children}</div>
+      </section>
+    </div>
+  );
+}

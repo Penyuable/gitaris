@@ -5,35 +5,25 @@ import {
   Guitar,
   Package,
   ShoppingBag,
-  MessageCircle,
-  ChartNoAxesCombined,
   ArrowUpRight,
   ArrowRight,
   Pause,
   Play,
-  Settings2,
   Save,
-  Check,
-  Star,
   Users,
-  Sun,
-  ChevronRight,
   Box,
   Truck,
-  HelpCircle,
   X,
   CheckCheck,
   RotateCcw,
   Search,
   Plus,
-  Store,
-  Wallet,
-  TrendingUp,
-  Maximize2,
 } from "lucide-react";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
 import { money, level, pricing, type Item } from "@/game/engine";
+import GameHUD, { gameShortcuts } from "./GameHUD";
+import GameDialog from "./GameDialog";
 const Scene = dynamic(() => import("./StoreScene"), {
   ssr: false,
   loading: () => (
@@ -43,14 +33,6 @@ const Scene = dynamic(() => import("./StoreScene"), {
     </div>
   ),
 });
-const nav: { id: Panel; label: string; icon: typeof Package; key: string }[] = [
-  { id: null, label: "Toko saya", icon: Store, key: "1" },
-  { id: "inventory", label: "Inventori", icon: Package, key: "2" },
-  { id: "market", label: "Tokopaedi", icon: ShoppingBag, key: "3" },
-  { id: "customers", label: "Pelanggan", icon: MessageCircle, key: "4" },
-  { id: "finance", label: "Keuangan", icon: ChartNoAxesCombined, key: "5" },
-  { id: "upgrades", label: "Upgrade toko", icon: ArrowUpRight, key: "6" },
-];
 const goals = [
   "Beli gitar dari Tokopaedi",
   "Terima paket pengiriman",
@@ -115,37 +97,40 @@ function ProductArt({
   );
 }
 export default function Game() {
-  const { game, panel, setPanel, load, send, error, clearError, busy, mode } =
+  const { game, panel, setPanel, load, send, error, clearError, busy } =
     useGame();
-  const [saved, setSaved] = useState(false);
   useEffect(() => {
     void load();
   }, [load]);
   useEffect(() => {
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (!useGame.getState().paused && useGame.getState().game)
         void send({ type: "tick" });
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [send]);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
+      if (e.code === "Escape") {
+        e.preventDefault();
+        setPanel(useGame.getState().panel ? null : "pause");
+        return;
+      }
       if (
         ["INPUT", "TEXTAREA", "SELECT"].includes(
           (e.target as HTMLElement).tagName,
         )
       )
         return;
-      if (e.code === "Escape") {
-        e.preventDefault();
-        setPanel(useGame.getState().panel ? null : "pause");
-      }
+      // Within a dialog, Tab belongs to the focus trap, not the inventory shortcut.
+      if (useGame.getState().panel) return;
       if (e.code === "Tab") {
         e.preventDefault();
-        setPanel(useGame.getState().panel ? null : "inventory");
+        setPanel("inventory");
+        return;
       }
-      const n = nav.find((n) => n.key === e.key);
-      if (n) setPanel(n.id);
+      const shortcut = gameShortcuts.find((s) => s.key === e.key);
+      if (shortcut) setPanel(shortcut.id);
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
@@ -157,9 +142,9 @@ export default function Game() {
           <Guitar />
         </div>
         <h1>
-          senar<span>studio</span>
+          senar<span>music store</span>
         </h1>
-        <p>{error || "Membuka toko musik impianmu…"}</p>
+        <p>{error || "Menyiapkan toko musikmu…"}</p>
         {error && (
           <button className="primary" onClick={() => void load()}>
             Coba lagi
@@ -167,501 +152,27 @@ export default function Game() {
         )}
       </main>
     );
-  const day = Math.floor(game.minute / 1440) + 1;
-  const time = `${String(Math.floor((game.minute % 1440) / 60)).padStart(2, "0")}.${String(Math.floor(game.minute % 60)).padStart(2, "0")}`;
-  const arrived = game.orders.filter((o) => o.status === "Tiba").length;
-  const qc = game.inventory.filter((i) => !i.checked).length;
-  const save = async () => {
-    await load();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  };
   return (
     <main className="game-shell">
-      <aside className="sidebar">
-        <a className="brand" href="/" aria-label="Senar beranda">
-          <div className="brand-mark">
-            <Guitar size={23} />
-          </div>
-          <div>
-            senar<span>GUITAR STORE SIMULATOR</span>
-          </div>
-        </a>
-        <div className="sidebar-label">RUANG KERJAMU</div>
-        <nav>
-          {nav.map((n) => (
-            <button
-              key={n.key}
-              className={panel === n.id ? "active" : ""}
-              onClick={() => setPanel(n.id)}
-            >
-              <n.icon size={19} />
-              <span>{n.label}</span>
-              {n.id === "customers" && game.customers.length > 0 ? (
-                <b className="badge">{game.customers.length}</b>
-              ) : (
-                <kbd>{n.key}</kbd>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-divider" />
-        <button className="side-order" onClick={() => setPanel("orders")}>
-          <Truck size={18} />
-          <span>Pengiriman</span>
-          {arrived > 0 && <b className="badge">{arrived}</b>}
-        </button>
-        <button className="side-order" onClick={() => setPanel("qc")}>
-          <CheckCheck size={18} />
-          <span>Quality control</span>
-          {qc > 0 && <b className="badge">{qc}</b>}
-        </button>
-        <div className="sidebar-bottom">
-          <div className="tip-card">
-            <div>
-              SEDIKIT DEMI SEDIKIT <span>✦</span>
-            </div>
-            <p>
-              Toko kecil hari ini.
-              <br />
-              Panggung besar esok hari.
-            </p>
-            <span>Bangun ceritamu sendiri.</span>
-          </div>
-          <button className="side-order" onClick={() => setPanel("help")}>
-            <HelpCircle size={18} />
-            Panduan bermain <ArrowUpRight size={15} />
-          </button>
-          <button className="side-order" onClick={() => setPanel("pause")}>
-            <Settings2 size={18} />
-            Pengaturan
-          </button>
-          <div className="profile">
-            <div className="avatar">A</div>
-            <div>
-              Adi Pratama<small>Pemilik toko</small>
-            </div>
-            <span className="online-dot" />
-          </div>
-        </div>
-      </aside>
-      <section className="workspace">
-        <header className="topbar">
-          <div className="breadcrumb">
-            Workspace <ChevronRight size={14} />
-            <span>
-              {panel
-                ? nav.find((n) => n.id === panel)?.label || "Manajemen toko"
-                : "Toko saya"}
-            </span>
-          </div>
-          <div className="top-actions">
-            <span className="save-status">
-              <span className="online-dot" />
-              {saved ? "Tersimpan!" : "Autosave aktif"}
-            </span>
-            <button title="Simpan progres" onClick={() => void save()}>
-              <Save size={17} />
-            </button>
-            <button title="Pause" onClick={() => setPanel("pause")}>
-              <Pause size={17} />
-            </button>
-            <div className="avatar mini">A</div>
-          </div>
-        </header>
-        <div className="page-content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">YOUR NEXT BIG THING STARTS HERE</div>
-              <h1>
-                Toko kecil, mimpi besar<span>.</span>
-              </h1>
-              <p>
-                Setiap gitar punya cerita. Bantu mereka menemukan pemiliknya.
-              </p>
-            </div>
-            <button
-              className="outline-button"
-              onClick={() => setPanel("upgrades")}
-            >
-              <ArrowUpRight size={16} /> Kembangkan toko
-            </button>
-          </div>
-          <div className="stats-grid">
-            <div className="stat-card">
-              <div className="stat-label">
-                <Wallet size={17} /> Saldo toko <span>IDR</span>
-              </div>
-              <strong>{money(game.cash)}</strong>
-              <small>
-                <span className="green-dot" /> Modal untuk langkah selanjutnya
-              </small>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">
-                <TrendingUp size={17} /> Omzet hari ini{" "}
-                <ArrowUpRight size={15} />
-              </div>
-              <strong>
-                {money(
-                  game.ledger
-                    .filter(
-                      (l) =>
-                        l.kind === "sale" &&
-                        Math.floor(l.minute / 1440) === day - 1,
-                    )
-                    .reduce((a, l) => a + l.amount, 0),
-                )}
-              </strong>
-              <small>
-                <span className="green-text">{game.sales} transaksi</span> ·
-                Terus mainkan ritmemu
-              </small>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">
-                <Star size={17} /> Reputasi toko <HelpCircle size={14} />
-              </div>
-              <strong>
-                {game.reputation}
-                <em>/ 100</em>
-                <span className="rating-stars">★★★★★</span>
-              </strong>
-              <small>
-                {game.reputation < 20 ? "Pendatang baru" : "Mulai dikenal"} ·
-                Bangun kepercayaan pelanggan
-              </small>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">
-                <Users size={17} /> Pengunjung hari ini
-              </div>
-              <strong>
-                {game.visitors}
-                <em>orang</em>
-                <span className="stat-trend">
-                  +{game.customers.length} di toko
-                </span>
-              </strong>
-              <small>Pelanggan baru, kesempatan baru</small>
-            </div>
-          </div>
-          <div className="main-grid">
-            <section className="shop-card">
-              <div className="shop-toolbar">
-                <div className="shop-identity">
-                  <span className="shop-icon">
-                    <Store size={20} />
-                  </span>
-                  <div>
-                    <h2>
-                      Senar Music Store{" "}
-                      <span
-                        className={`status-pill ${!game.open ? "closed" : ""}`}
-                      >
-                        <i />
-                        {game.open ? "Buka" : "Tutup"}
-                      </span>
-                    </h2>
-                    <p>Jl. Melodi No. 12 · Toko level {level(game)}</p>
-                  </div>
-                </div>
-                <div className="game-time">
-                  <Sun size={19} />
-                  <div>
-                    {
-                      [
-                        "Senin",
-                        "Selasa",
-                        "Rabu",
-                        "Kamis",
-                        "Jumat",
-                        "Sabtu",
-                        "Minggu",
-                      ][(day - 1) % 7]
-                    }
-                    , Hari {day}
-                    <strong>
-                      {time} <span>WIB</span>
-                    </strong>
-                  </div>
-                  <button
-                    title="Buka atau tutup toko"
-                    onClick={() => void send({ type: "open" })}
-                  >
-                    {game.open ? <Pause size={15} /> : <Play size={15} />}
-                  </button>
-                </div>
-              </div>
-              <div className="scene-wrap">
-                <Scene />
-                <div className="scene-corner">
-                  <span className="live-dot" /> LIVE STORE{" "}
-                  <span>ISOMETRIC VIEW</span>
-                </div>
-                <div className="scene-tools">
-                  <button
-                    title="Panduan kamera"
-                    onClick={() => setPanel("help")}
-                  >
-                    <Maximize2 size={17} />
-                  </button>
-                  <button
-                    title="Pengaturan grafis"
-                    onClick={() => setPanel("pause")}
-                  >
-                    <Settings2 size={17} />
-                  </button>
-                </div>
-                <div className="scene-caption">
-                  <span>✦</span> Tempat nada-nada baru dimulai.
-                </div>
-              </div>
-              <div className="scene-footer">
-                <span>
-                  <kbd>W</kbd>
-                  <kbd>A</kbd>
-                  <kbd>S</kbd>
-                  <kbd>D</kbd> Bergerak
-                </span>
-                <span>
-                  <kbd>E</kbd> Interaksi
-                </span>
-                <span>
-                  <span className="mouse-icon" /> Putar kamera
-                </span>
-                <span>
-                  <kbd>SHIFT</kbd> Lari
-                </span>
-                <span>
-                  <kbd>ESC</kbd> Pause
-                </span>
-                <button onClick={() => setPanel("help")}>
-                  Semua kontrol <ArrowUpRight size={13} />
-                </button>
-              </div>
-            </section>
-            <aside className="right-column">
-              <section className="journey-card">
-                <div className="section-heading">
-                  <h3>Perjalanan tokomu</h3>
-                  <span className="level-pill">LEVEL {level(game)}</span>
-                </div>
-                <div className="level-info">
-                  <span className="level-icon">
-                    <Guitar size={24} />
-                  </span>
-                  <div>
-                    <strong>
-                      {level(game) === 1
-                        ? "Langkah pertama"
-                        : "Mulai berkembang"}
-                    </strong>
-                    <small>
-                      {game.xp % 150} / 150 XP menuju level {level(game) + 1}
-                    </small>
-                  </div>
-                </div>
-                <div className="progress-track">
-                  <i style={{ width: `${((game.xp % 150) / 150) * 100}%` }} />
-                </div>
-                <div className="mission-heading">
-                  MISI PEMBUKA <span>{Math.min(game.tutorial, 5)}/5</span>
-                </div>
-                <div className="missions">
-                  {goals.map((g, i) => (
-                    <button
-                      key={g}
-                      className={
-                        game.tutorial > i
-                          ? "done"
-                          : game.tutorial === i
-                            ? "current"
-                            : ""
-                      }
-                      onClick={() =>
-                        setPanel(
-                          (
-                            [
-                              "market",
-                              "orders",
-                              "qc",
-                              "inventory",
-                              "customers",
-                            ] as Panel[]
-                          )[i],
-                        )
-                      }
-                    >
-                      <span className="check-circle">
-                        {game.tutorial > i ? <Check size={11} /> : i + 1}
-                      </span>
-                      <span>{g}</span>
-                      {game.tutorial === i && <ArrowUpRight size={14} />}
-                    </button>
-                  ))}
-                </div>
-                <div className="mission-reward">
-                  ✧ <span>Sedikit progres, setiap hari.</span>
-                </div>
-              </section>
-              <section className="activity-card">
-                <div className="section-heading">
-                  <h3>Aktivitas terbaru</h3>
-                  <span className="live-dot" />
-                </div>
-                {game.notifications.slice(0, 3).map((n, i) => (
-                  <div className="activity" key={`${n}-${i}`}>
-                    <span className={`activity-icon a${i}`}>
-                      {i === 0 ? (
-                        <Package size={15} />
-                      ) : i === 1 ? (
-                        <Users size={15} />
-                      ) : (
-                        <Store size={15} />
-                      )}
-                    </span>
-                    <div>
-                      <p>{n}</p>
-                      <small>{i === 0 ? "Baru saja" : "Hari ini"}</small>
-                    </div>
-                  </div>
-                ))}
-                <button
-                  className="text-button"
-                  onClick={() => setPanel("orders")}
-                >
-                  Lihat pengiriman <ArrowRight size={14} />
-                </button>
-              </section>
-            </aside>
-          </div>
-          <div className="bottom-grid">
-            <section className="inventory-preview">
-              <div className="section-heading">
-                <div>
-                  <h3>
-                    Di display tokomu{" "}
-                    <span className="count-pill">
-                      {
-                        game.inventory.filter((i) => i.location === "Display")
-                          .length
-                      }
-                    </span>
-                  </h3>
-                  <p>Siap dicoba. Siap menemukan pemilik baru.</p>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => setPanel("inventory")}
-                >
-                  Kelola inventori <ArrowUpRight size={15} />
-                </button>
-              </div>
-              <div className="preview-products">
-                {game.inventory
-                  .filter((i) => i.location === "Display")
-                  .slice(0, 3)
-                  .map((i) => {
-                    const p = catalog.find((p) => p.id === i.productId)!;
-                    return (
-                      <button
-                        className="preview-product"
-                        key={i.id}
-                        onClick={() => setPanel("inventory")}
-                      >
-                        <ProductArt product={p} small />
-                        <div>
-                          <span>{p.subcategory}</span>
-                          <strong>{p.name}</strong>
-                          <small>{money(i.price)}</small>
-                        </div>
-                        <span className="stock-dot" />
-                      </button>
-                    );
-                  })}
-                <button
-                  className="add-display"
-                  onClick={() => setPanel("inventory")}
-                >
-                  <Plus size={20} />
-                  <span>
-                    Tambah produk
-                    <br />
-                    <small>Isi rak, buka peluang</small>
-                  </span>
-                </button>
-              </div>
-            </section>
-            <section className="daily-note">
-              <span>
-                CATATAN PEMILIK TOKO <span>↗</span>
-              </span>
-              <p>
-                Bisnis yang bagus dimulai
-                <br />
-                dari nada yang tepat.
-              </p>
-              <small>Jaga kualitas. Layani sepenuh hati.</small>
-              <Guitar className="note-guitar" size={95} strokeWidth={0.8} />
-            </section>
-          </div>
-          <footer className="page-footer">
-            <span>
-              SENAR <i>·</i> A little store. A lot of soul.
-            </span>
-            <span>
-              Single player <i>·</i> Penyimpanan {mode}{" "}
-              <span className="online-dot" />
-            </span>
-          </footer>
-        </div>
-      </section>
+      {/* Keep all Drei Html portals inside an isolated, clipped world layer. */}
+      <div
+        className="game-world"
+        data-obscured={panel !== null}
+        inert={panel !== null}
+        aria-hidden={panel !== null}
+      >
+        <Scene />
+      </div>
+      <GameHUD />
       {panel && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setPanel(null);
-          }}
-        >
-          <section className={`modal ${panel === "market" ? "wide" : ""}`}>
-            <div className="modal-header">
-              <div>
-                <span className="eyebrow">SENAR WORKSPACE</span>
-                <h2>
-                  {
-                    {
-                      market: "Tokopaedi",
-                      inventory: "Inventori toko",
-                      orders: "Pengiriman",
-                      qc: "Quality control",
-                      customers: "Pelanggan & kasir",
-                      finance: "Keuangan toko",
-                      upgrades: "Kembangkan toko",
-                      help: "Panduan bermain",
-                      pause: "Waktunya istirahat",
-                    }[panel]
-                  }
-                </h2>
-              </div>
-              <button
-                className="icon-button"
-                onClick={() => setPanel(null)}
-                aria-label="Tutup"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className="modal-content">
-              <Panels panel={panel} />
-            </div>
-          </section>
-        </div>
+        <GameDialog panel={panel}>
+          <Panels key={panel} panel={panel} />
+        </GameDialog>
       )}
       {error && (
         <div className="error-toast" role="alert">
           {error}
-          <button onClick={clearError}>
+          <button onClick={clearError} aria-label="Tutup pesan error">
             <X size={16} />
           </button>
         </div>

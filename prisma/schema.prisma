@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+model User {
+  id String @id @default(cuid())
+  username String
+  createdAt DateTime @default(now())
+  saves GameSave[]
+}
+model GameSave {
+  id String @id
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state Json
+  revision Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  inventory InventoryItem[]
+  transactions Transaction[]
+  @@index([userId])
+}
+model Brand {
+  id String @id
+  name String @unique
+  products Product[]
+}
+model Category {
+  id String @id
+  name String @unique
+  products Product[]
+}
+model Product {
+  id String @id
+  name String
+  brandId String
+  brand Brand @relation(fields: [brandId], references: [id])
+  categoryId String
+  category Category @relation(fields: [categoryId], references: [id])
+  purchasePrice Int
+  marketPrice Int
+  details Json
+  inventory InventoryItem[]
+  @@index([brandId, categoryId])
+}
+model InventoryItem {
+  id String @id
+  saveId String
+  save GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+  location String
+  sellingPrice Int
+  details Json
+  @@index([saveId, location])
+}
+model Transaction {
+  id String @id
+  saveId String
+  save GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  amount Int
+  cost Int
+  kind String
+  gameMinute Float
+  label String
+  createdAt DateTime @default(now())
+  @@index([saveId, createdAt])
+}

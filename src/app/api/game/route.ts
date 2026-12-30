@@ -10,6 +10,11 @@ const schema = z
       "tick",
       "new",
       "open",
+      "openStore",
+      "closeStore",
+      "customize",
+      "buyDecoration",
+      "toggleDecoration",
       "purchase",
       "receive",
       "qc",
@@ -28,6 +33,12 @@ const schema = z
     price: z.number().int().optional(),
     checks: z.array(z.boolean()).max(6).optional(),
     fullPrice: z.boolean().optional(),
+    name: z.string().trim().min(2).max(32).optional(),
+    color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .optional(),
+    style: z.enum(["cozy", "modern", "industrial"]).optional(),
   })
   .strict();
 async function session() {

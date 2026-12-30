@@ -1,10 +1,18 @@
 import { catalog, suppliers } from "./catalog";
+import {
+  defaultAppearance,
+  validateAppearance,
+  decorations,
+  type Appearance,
+} from "./customization";
 export const BALANCE = {
   startingCash: 25000000,
   daySeconds: 1200,
   displayCapacity: 8,
   warehouseCapacity: 30,
   xpPerLevel: 150,
+  morningMinute: 480,
+  closingMinute: 1260,
 };
 export type Location = "QC" | "Gudang" | "Display" | "Rusak";
 export interface Item {
@@ -56,6 +64,7 @@ export interface State {
   reputation: number;
   minute: number;
   open: boolean;
+  appearance: Appearance;
   inventory: Item[];
   orders: Order[];
   customers: Customer[];
@@ -93,8 +102,9 @@ export function initialState(): State {
     cash: BALANCE.startingCash,
     xp: 0,
     reputation: 0,
-    minute: 540,
-    open: true,
+    minute: BALANCE.morningMinute,
+    open: false,
+    appearance: defaultAppearance(),
     inventory: [
       {
         id: "starter",
@@ -131,8 +141,15 @@ export function initialState(): State {
     sales: 0,
     visitors: 0,
     seed: 8471,
-    nextCustomer: 550,
+    nextCustomer: BALANCE.morningMinute + 10,
     tutorial: 0,
+  };
+}
+/** Add new appearance fields to existing saves without resetting their economy. */
+export function migrateState(state: State): State {
+  return {
+    ...state,
+    appearance: { ...defaultAppearance(), ...state.appearance },
   };
 }
 function rng(s: State) {
@@ -167,15 +184,46 @@ function findItem(s: State, id: unknown) {
   if (!i) throw Error("Barang tidak ditemukan.");
   return i;
 }
-export function advance(s: State, minutes: number) {
-  s.minute += minutes;
-  const hour = s.minute % 1440;
+function deliverOrders(s: State) {
   s.orders.forEach((o) => {
     if (o.status === "Dikirim" && o.arrival <= s.minute) {
       o.status = "Tiba";
       note(s, "Paket tiba! Terima di area pengiriman.");
     }
   });
+}
+function endDay(s: State) {
+  if (!s.open) return;
+  const day = Math.floor(s.minute / 1440);
+  const revenue = s.ledger
+    .filter((l) => l.kind === "sale" && Math.floor(l.minute / 1440) === day)
+    .reduce((a, l) => a + l.amount, 0);
+  s.open = false;
+  s.customers = [];
+  s.visitors = 0;
+  s.minute = (day + 1) * 1440 + BALANCE.morningMinute;
+  s.nextCustomer = s.minute + 10;
+  deliverOrders(s);
+  note(
+    s,
+    `Hari ${day + 1} selesai. Omzet ${money(revenue)}. Hari ${day + 2}, pukul 08.00 — buka toko saat siap!`,
+  );
+}
+function openStore(s: State) {
+  if (s.open) return;
+  s.open = true;
+  s.nextCustomer = s.minute + 10;
+  note(s, "Toko dibuka. Selamat menjalankan hari baru!");
+}
+export function advance(s: State, minutes: number) {
+  // The morning is preparation time; only opening the shop starts the clock.
+  if (!s.open) return;
+  s.minute += minutes;
+  if (s.minute % 1440 >= BALANCE.closingMinute) {
+    endDay(s);
+    return;
+  }
+  deliverOrders(s);
   s.customers = s.customers.filter((c) => {
     if (s.minute - c.arrived > c.patience) {
       note(s, `${c.name} pergi. Waktu menunggu sudah habis.`);
@@ -183,13 +231,7 @@ export function advance(s: State, minutes: number) {
     }
     return true;
   });
-  if (
-    s.open &&
-    hour >= 540 &&
-    hour < 1260 &&
-    s.minute >= s.nextCustomer &&
-    s.customers.length < 3
-  ) {
+  if (s.open && s.minute >= s.nextCustomer && s.customers.length < 3) {
     const n = s.visitors++;
     const types = ["Pemula", "Pemburu diskon", "Musisi band"];
     const stock = s.inventory.filter((i) => i.location === "Display");
@@ -211,14 +253,57 @@ export function advance(s: State, minutes: number) {
   }
 }
 export function applyCommand(previous: State, command: Command): State {
-  const s = structuredClone(previous);
+  const s = structuredClone(migrateState(previous));
   switch (command.type) {
     case "tick":
       advance(s, Math.max(0, Math.min(2, Number(command.minutes) || 0)));
       break;
     case "open":
-      s.open = !s.open;
+      if (s.open) endDay(s);
+      else openStore(s);
       break;
+    case "openStore":
+      openStore(s);
+      break;
+    case "closeStore":
+      endDay(s);
+      break;
+    case "customize": {
+      const changes = validateAppearance(
+        command.name,
+        command.color,
+        command.style,
+      );
+      s.appearance = { ...s.appearance, ...changes };
+      note(s, `Tampilan ${s.appearance.name} diperbarui.`);
+      break;
+    }
+    case "buyDecoration": {
+      const decoration = decorations.find((d) => d.id === command.id);
+      if (!decoration) throw Error("Hiasan tidak tersedia.");
+      if (s.appearance.ownedDecorations.includes(decoration.id))
+        throw Error("Hiasan ini sudah dimiliki.");
+      spend(s, decoration.price);
+      s.appearance.ownedDecorations.push(decoration.id);
+      s.appearance.placedDecorations.push(decoration.id);
+      record(s, `Hiasan: ${decoration.name}`, -decoration.price, "expense");
+      note(s, `${decoration.name} dibeli dan dipasang di toko.`);
+      break;
+    }
+    case "toggleDecoration": {
+      const id = String(command.id);
+      if (
+        !decorations.some((d) => d.id === id) ||
+        !s.appearance.ownedDecorations.includes(id)
+      )
+        throw Error("Hiasan belum dimiliki.");
+      s.appearance.placedDecorations = s.appearance.placedDecorations.includes(
+        id,
+      )
+        ? s.appearance.placedDecorations.filter((x) => x !== id)
+        : [...s.appearance.placedDecorations, id];
+      break;
+    }
     case "purchase": {
       const p = catalog.find((p) => p.id === command.productId);
       const supplier = suppliers.find((x) => x.id === command.supplierId);

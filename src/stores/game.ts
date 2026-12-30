@@ -11,6 +11,8 @@ export type Panel =
   | "upgrades"
   | "help"
   | "pause"
+  | "customize"
+  | "dayEnd"
   | null;
 interface Store {
   game: State | null;
@@ -36,7 +38,8 @@ export const useGame = create<Store>((set) => ({
   paused: false,
   quality: "Sedang",
   setQuality: (quality) => set({ quality }),
-  setPanel: (panel) => set({ panel, paused: panel === "pause" }),
+  setPanel: (panel) =>
+    set({ panel, paused: panel === "pause" || panel === "dayEnd" }),
   clearError: () => set({ error: "" }),
   load: async () => {
     try {

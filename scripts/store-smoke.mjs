@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+const base = process.env.TEST_URL || "http://localhost:3000";
+const initial = await fetch(`${base}/api/game`);
+assert.equal(initial.status, 200);
+const cookie = initial.headers.get("set-cookie")?.split(";")[0];
+assert.ok(cookie);
+const headers = {
+  "Content-Type": "application/json",
+  Cookie: cookie,
+  Origin: new URL(base).origin,
+};
+async function command(body) {
+  const r = await fetch(`${base}/api/game`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, ...(await r.json()) };
+}
+let state = (await initial.json()).state;
+assert.equal(state.open, false);
+assert.equal(state.minute, 480);
+state = (await command({ type: "tick" })).state;
+assert.equal(state.minute, 480);
+const customized = await command({
+  type: "customize",
+  name: "Rumah Nada",
+  color: "#aa7866",
+  style: "modern",
+});
+assert.equal(customized.status, 200);
+state = customized.state;
+const cash = state.cash;
+const buy = await command({ type: "buyDecoration", id: "vinyl" });
+assert.equal(buy.status, 200);
+assert.equal(buy.state.cash, cash - 180000);
+assert.equal(
+  (await command({ type: "buyDecoration", id: "vinyl" })).status,
+  400,
+);
+assert.equal(
+  (await command({ type: "toggleDecoration", id: "vinyl" })).status,
+  200,
+);
+const placed = await command({ type: "toggleDecoration", id: "vinyl" });
+assert.deepEqual(placed.state.appearance.placedDecorations, ["vinyl"]);
+assert.equal(
+  (
+    await command({
+      type: "customize",
+      name: "No",
+      color: "#123456",
+      style: "invalid",
+    })
+  ).status,
+  400,
+);
+assert.equal((await command({ type: "openStore" })).state.open, true);
+const purchase = await command({
+  type: "purchase",
+  productId: "p1",
+  supplierId: "resmi",
+});
+assert.equal(purchase.status, 200);
+const close = await command({ type: "closeStore" });
+assert.equal(close.status, 200);
+state = close.state;
+assert.equal(state.minute, 1920);
+assert.equal(state.open, false);
+assert.equal(state.customers.length, 0);
+assert.equal(state.orders[0].status, "Tiba");
+assert.equal(state.inventory.length, 2);
+const repeated = await command({ type: "closeStore" });
+assert.equal(repeated.state.minute, 1920);
+const received = await command({ type: "receive", id: state.orders[0].id });
+assert.equal(received.status, 200);
+state = received.state;
+const reload = await fetch(`${base}/api/game`, {
+  headers: { Cookie: cookie },
+}).then((r) => r.json());
+assert.deepEqual(reload.state, state);
+assert.equal(reload.state.appearance.name, "Rumah Nada");
+assert.equal(reload.state.appearance.style, "modern");
+assert.equal(reload.state.appearance.color, "#aa7866");
+assert.deepEqual(reload.state.appearance.ownedDecorations, ["vinyl"]);
+const reopen = await command({ type: "openStore" });
+assert.equal(reopen.state.minute, 1920);
+assert.equal(reopen.state.open, true);
+console.log(
+  "Store HTTP checks passed: customization, decor purchase/placement, validation, next-day 08:00, overnight shipment, save/reload and manual reopening.",
+);

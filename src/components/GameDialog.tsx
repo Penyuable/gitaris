@@ -14,6 +14,8 @@ const titles = {
   upgrades: "Kembangkan toko",
   help: "Panduan bermain",
   pause: "Permainan dijeda",
+  customize: "Desain tokomu",
+  dayEnd: "Tutup toko",
 };
 
 export default function GameDialog({

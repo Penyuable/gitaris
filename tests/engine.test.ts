@@ -13,6 +13,7 @@ test("catalog contains thirty distinct original products", () => {
 });
 test("purchase → delivery → QC → price → display preserves money and stock", () => {
   let s = initialState();
+  s = applyCommand(s, { type: "openStore" });
   s = applyCommand(s, {
     type: "purchase",
     productId: "p1",

@@ -24,6 +24,8 @@ import { catalog, suppliers, type Product } from "@/game/catalog";
 import { money, level, pricing, type Item } from "@/game/engine";
 import GameHUD, { gameShortcuts } from "./GameHUD";
 import GameDialog from "./GameDialog";
+import CustomizePanel from "./CustomizePanel";
+import DayEndPanel from "./DayEndPanel";
 const Scene = dynamic(() => import("./StoreScene"), {
   ssr: false,
   loading: () => (
@@ -193,6 +195,8 @@ function Panels({ panel }: { panel: Panel }) {
   const [reset, setReset] = useState(false);
   const [filter, setFilter] = useState("Semua");
   if (!game) return null;
+  if (panel === "customize") return <CustomizePanel />;
+  if (panel === "dayEnd") return <DayEndPanel />;
   const filtered = catalog.filter(
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) &&

@@ -11,6 +11,8 @@ import * as THREE from "three";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog } from "@/game/catalog";
 import StoreSign from "./StoreSign";
+import StoreDecorations from "./StoreDecorations";
+import { defaultAppearance, storeStyles } from "@/game/customization";
 
 function Box({
   p,
@@ -140,6 +142,15 @@ function Person({
   const pos = useRef(new THREE.Vector3(...position));
   const [near, setNear] = useState("");
   const panel = useGame((s) => s.panel);
+  const hasBench = useGame((s) =>
+    Boolean(s.game?.appearance?.placedDecorations.includes("bench")),
+  );
+  const hasSpeakers = useGame((s) =>
+    Boolean(s.game?.appearance?.placedDecorations.includes("speakers")),
+  );
+  const hasPlants = useGame((s) =>
+    Boolean(s.game?.appearance?.placedDecorations.includes("plants")),
+  );
   const paused = useGame((s) => s.paused);
   const setPanel = useGame((s) => s.setPanel);
   const { camera } = useThree();
@@ -200,7 +211,13 @@ function Person({
           (x < -2.4 && z > 0.8 && z < 2.5) ||
           (x > 3.1 && z < -1.9) ||
           (x > 3.3 && z > 1.6) ||
-          (x > -0.6 && x < 1.5 && z > -0.9 && z < 0.7);
+          (x > -0.6 && x < 1.5 && z > -0.9 && z < 0.7) ||
+          (hasBench && x > -4.7 && x < -1.8 && z > 2.9) ||
+          (hasPlants && x > -1.95 && x < -1.05 && z < -2.6) ||
+          (hasSpeakers &&
+            z > -3.2 &&
+            z < -2.25 &&
+            ((x > -4.9 && x < -3.9) || (x > 2.4 && x < 3.4)));
         if (!blocked(nx, pos.current.z)) pos.current.x = nx;
         if (!blocked(pos.current.x, nz)) pos.current.z = nz;
         if (moving) group.current.rotation.y = Math.atan2(dx, dz);
@@ -321,34 +338,49 @@ function Plant({ position }: { position: [number, number, number] }) {
 }
 function Room() {
   const game = useGame((s) => s.game)!;
+  const appearance = game.appearance ?? defaultAppearance();
+  const palette =
+    storeStyles.find((s) => s.id === appearance.style) ?? storeStyles[0];
+  const slatColor = useMemo(
+    () =>
+      new THREE.Color(appearance.color)
+        .lerp(new THREE.Color("#ffffff"), 0.12)
+        .getStyle(),
+    [appearance.color],
+  );
   const display = game.inventory.filter((i) => i.location === "Display");
   return (
     <group>
-      <Box p={[0, -0.22, 0]} s={[11.6, 0.42, 9.3]} c="#c5ad88" r={0.12} />
+      <Box
+        p={[0, -0.22, 0]}
+        s={[11.6, 0.42, 9.3]}
+        c={palette.floor[0]}
+        r={0.12}
+      />
       <Box p={[0, -0.42, 0]} s={[11.8, 0.15, 9.5]} c="#e5dcca" />
       {Array.from({ length: 22 }, (_, i) => (
         <Box
           key={i}
           p={[-5.25 + i * 0.5, 0.005, 0]}
           s={[0.48, 0.035, 8.8]}
-          c={["#c5a47c", "#cdae87", "#c9a980", "#d0b18b"][i % 4]}
+          c={palette.floor[i % 4]}
         />
       ))}
-      <Box p={[0, 1.6, -4.4]} s={[11.4, 3.2, 0.16]} c="#eeeadc" />
-      <Box p={[-5.6, 1.6, 0]} s={[0.16, 3.2, 8.9]} c="#e8e4d6" />
-      <Box p={[5.6, 0.38, 0]} s={[0.16, 0.76, 8.9]} c="#e6e0cf" />
-      <Box p={[0, 0.13, -4.25]} s={[11.2, 0.2, 0.12]} c="#81745c" />
-      <Box p={[-5.45, 0.13, 0]} s={[0.12, 0.2, 8.7]} c="#81745c" />
-      <Box p={[-1.5, 1.75, -4.26]} s={[6.9, 2.2, 0.13]} c="#69755b" />
+      <Box p={[0, 1.6, -4.4]} s={[11.4, 3.2, 0.16]} c={palette.walls} />
+      <Box p={[-5.6, 1.6, 0]} s={[0.16, 3.2, 8.9]} c={palette.walls} />
+      <Box p={[5.6, 0.38, 0]} s={[0.16, 0.76, 8.9]} c={palette.walls} />
+      <Box p={[0, 0.13, -4.25]} s={[11.2, 0.2, 0.12]} c={palette.trim} />
+      <Box p={[-5.45, 0.13, 0]} s={[0.12, 0.2, 8.7]} c={palette.trim} />
+      <Box p={[-1.5, 1.75, -4.26]} s={[6.9, 2.2, 0.13]} c={appearance.color} />
       {Array.from({ length: 27 }, (_, i) => (
         <Box
           key={i}
           p={[-4.8 + i * 0.25, 1.75, -4.15]}
           s={[0.035, 2.2, 0.045]}
-          c="#7b866b"
+          c={slatColor}
         />
       ))}
-      <StoreSign kind="wall" />
+      <StoreSign kind="wall" name={appearance.name} />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i}>
           <Box
@@ -364,13 +396,13 @@ function Room() {
           />
         </group>
       ))}
-      <Box p={[0, 0.44, -3.7]} s={[8.8, 0.85, 0.8]} c="#aa8962" />
+      <Box p={[0, 0.44, -3.7]} s={[8.8, 0.85, 0.8]} c={palette.wood} />
       {Array.from({ length: 8 }, (_, i) => (
         <Box
           key={i}
           p={[-3.85 + i * 1.1, 0.44, -3.27]}
           s={[1.02, 0.63, 0.04]}
-          c="#bc9e77"
+          c={palette.doors}
         />
       ))}
       <Box p={[-5.42, 1.9, -1.6]} s={[0.08, 1.9, 2.4]} c="#a79170" />
@@ -387,16 +419,21 @@ function Room() {
           ))}
         </group>
       ))}
-      <Box p={[-3.8, 0.58, 1.7]} s={[2.8, 1.15, 1.2]} c="#7d886a" r={0.06} />
-      <Box p={[-3.8, 1.18, 1.7]} s={[3.02, 0.14, 1.34]} c="#e4d7b9" />
+      <Box
+        p={[-3.8, 0.58, 1.7]}
+        s={[2.8, 1.15, 1.2]}
+        c={appearance.color}
+        r={0.06}
+      />
+      <Box p={[-3.8, 1.18, 1.7]} s={[3.02, 0.14, 1.34]} c={palette.top} />
       <Box p={[-4.2, 1.65, 1.6]} s={[0.82, 0.62, 0.09]} c="#333d35" />
       <Box p={[-4.2, 1.66, 1.66]} s={[0.72, 0.49, 0.025]} c="#b5c9a4" />
       <Box p={[-4.2, 1.34, 1.6]} s={[0.08, 0.4, 0.09]} c="#454c3d" />
       <Box p={[-4.2, 1.28, 1.9]} s={[0.65, 0.04, 0.25]} c="#4d5448" />
       <Box p={[-3, 1.35, 1.8]} s={[0.4, 0.23, 0.35]} c="#465043" />
-      <StoreSign kind="counter" />
-      <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c="#a0845f" />
-      <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c="#dfcfad" />
+      <StoreSign kind="counter" name={appearance.name} />
+      <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c={palette.wood} />
+      <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c={palette.top} />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i}>
           <Box
@@ -411,8 +448,8 @@ function Room() {
           />
         </group>
       ))}
-      <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c="#aca48c" />
-      <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c="#e2d3b3" />
+      <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c={palette.wood} />
+      <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c={palette.top} />
       <Guitar
         color="#c28e5b"
         position={[4.3, 1.2, -2.7]}
@@ -463,7 +500,10 @@ function Room() {
           <Box p={[0, 0.3, 0]} s={[0.025, 0.6, 0.025]} c="#5d6350" />
           <mesh castShadow>
             <coneGeometry args={[0.38, 0.24, 16, 1, true]} />
-            <meshStandardMaterial color="#717a60" side={THREE.DoubleSide} />
+            <meshStandardMaterial
+              color={palette.fixtures}
+              side={THREE.DoubleSide}
+            />
           </mesh>
           <pointLight
             color="#ffe1ab"
@@ -491,6 +531,7 @@ function Room() {
         icon="↙"
         panel="orders"
       />
+      <StoreDecorations appearance={appearance} />
       <Person player position={[-1.6, 0, 1.8]} color="#e1be80" />
       {game.customers.map((c, i) => (
         <group key={c.id}>

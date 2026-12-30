@@ -4,6 +4,7 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import {
   applyCommand,
   initialState,
+  migrateState,
   type State,
   type Command,
 } from "@/game/engine";
@@ -21,10 +22,12 @@ const json = (x: unknown) =>
 async function read(id: string): Promise<State> {
   if (db) {
     const row = await db.gameSave.findUnique({ where: { id } });
-    return row ? (row.state as unknown as State) : initialState();
+    return row ? migrateState(row.state as unknown as State) : initialState();
   }
   try {
-    return JSON.parse(await readFile(path.join(root, `${id}.json`), "utf8"));
+    return migrateState(
+      JSON.parse(await readFile(path.join(root, `${id}.json`), "utf8")),
+    );
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     return initialState();

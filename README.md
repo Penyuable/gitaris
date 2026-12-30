@@ -34,13 +34,15 @@ Prisma persists the complete simulation snapshot, inventory rows, and immutable 
 
 The shop occupies the entire viewport. Floating HUD panels show cash, level/XP, store status, time, reputation, and the current mission. There is no sidebar or scrolling website layout. The bottom item hotbar opens each management feature; the top-right fullscreen button enters browser fullscreen.
 
-WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near stations, Tab opens inventory, and Esc closes a panel or pauses. Keys 1–7 open inventory, marketplace, shipments, QC, customers, finances, and upgrades respectively. Clickable station labels provide an alternative. Start with Rp25.000.000 and two starter instruments. Buy from Tokopaedi, wait for delivery, receive the package, complete six QC checks, set a selling price, display stock, and negotiate with arriving customers. A customer can buy or leave. Defects can be repaired or returned. Level 2 unlocks an additional rack.
+WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near stations, Tab opens inventory, and Esc closes a panel or pauses. Keys 1–8 open inventory, marketplace, shipments, QC, customers, finances, upgrades, and shop customization respectively. Clickable station labels provide an alternative. Start with Rp25.000.000 and two starter instruments. Buy from Tokopaedi, wait for delivery, receive the package, complete six QC checks, set a selling price, display stock, and negotiate with arriving customers. A customer can buy or leave. Defects can be repaired or returned. Level 2 unlocks an additional rack.
 
 Management panels contain keyboard focus and their own scroll area. The background world and HUD are inert while a panel is open. Three.js HTML labels live in a clipped, isolated stacking context with bounded z-index ranges, so scene text cannot render over inventory or other menus. Camera orbit and movement are disabled while a panel is open.
 
 Decorative lettering on the wall, cashier desk, poster, and welcome mat uses local canvas textures on depth-tested 3D planes. Its size, perspective, and occlusion follow the furniture; only interactive station labels and the player indicator use HTML overlays. No remote font files are required.
 
-One day is 20 real minutes; store hours are 09:00–21:00. Pause stops the clock. Customers have budgets and patience. Supplier prices, delivery times, and defect rates differ. Prices include shipping and repair costs in profit calculations. Finances show the current day's revenue in the HUD and total revenue, COGS, expenses, net profit, chart, and ledger in the dashboard.
+New games begin closed at 08:00. The clock stays still during morning preparation until the player clicks **Buka toko**. Closing via the store status opens an end-of-day summary; confirming immediately advances to the next day at exactly 08:00 with the shop closed, visitors reset, and remaining customers dismissed. Due shipments become receivable the next morning without automatically entering inventory. The clock runs at one full game day per 20 real minutes while the shop is open, and automatically ends the day at 21:00. Pause stops the clock too. Customers have budgets and patience. Supplier prices, delivery times, and defect rates differ. Prices include shipping and repair costs in profit calculations. Finances show the current day's revenue in the HUD and total revenue, COGS, expenses, net profit, chart, and ledger in the dashboard.
+
+**Desain toko** (shortcut 8) changes the shop name, accent color, and interior style for free. Cozy, modern, and industrial palettes alter walls, floorboards, cabinets, countertops, and fixtures. The name appears in the HUD and on the 3D signs. Six purchasable decorations (plants, vinyl records, geometric rug, visitor bench, speakers, and accent lights) appear in fixed positions in the scene, deduct the listed price once, and record the expense. Owned decorations can be stored and placed again for free. Appearance and ownership persist through save/reload and day changes. Older saves receive default customization fields without resetting their business data.
 
 ## Verify
 
@@ -48,6 +50,7 @@ One day is 20 real minutes; store hours are 09:00–21:00. Pause stops the clock
 npm test
 npm run typecheck
 npm run build
+npm run test:store
 ```
 
 ## Scope and limits

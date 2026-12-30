@@ -22,6 +22,9 @@ const command = async (body) => {
 };
 const original = (await initial.json()).state;
 assert.equal(original.cash, 25000000);
+assert.equal(original.open, false);
+assert.equal(original.minute, 480);
+assert.equal((await command({ type: "openStore" })).status, 200);
 const purchase = await command({
   type: "purchase",
   productId: "p1",

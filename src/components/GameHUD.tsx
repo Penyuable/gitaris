@@ -21,9 +21,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Paintbrush,
+  DoorOpen,
 } from "lucide-react";
 import { useGame, type Panel } from "@/stores/game";
 import { level, money } from "@/game/engine";
+import { defaultAppearance } from "@/game/customization";
 
 export const gameShortcuts: {
   id: Panel;
@@ -38,6 +41,7 @@ export const gameShortcuts: {
   { id: "customers", label: "Pelanggan", icon: MessageCircle, key: "5" },
   { id: "finance", label: "Keuangan", icon: ChartNoAxesCombined, key: "6" },
   { id: "upgrades", label: "Upgrade", icon: ArrowUpRight, key: "7" },
+  { id: "customize", label: "Desain toko", icon: Paintbrush, key: "8" },
 ];
 const missions: { label: string; panel: Panel }[] = [
   { label: "Beli gitar di Tokopaedi", panel: "market" },
@@ -49,6 +53,8 @@ const missions: { label: string; panel: Panel }[] = [
 
 export default function GameHUD() {
   const game = useGame((s) => s.game)!;
+  const appearance = game.appearance ?? defaultAppearance();
+  const busy = useGame((s) => s.busy);
   const panel = useGame((s) => s.panel);
   const setPanel = useGame((s) => s.setPanel);
   const send = useGame((s) => s.send);
@@ -108,15 +114,24 @@ export default function GameHUD() {
             <Guitar size={26} />
           </div>
           <div className="hud-store-name">
-            <span>SENAR</span>
-            <strong>Music Store</strong>
+            <span>TOKO MILIKMU</span>
+            <strong title={appearance.name}>{appearance.name}</strong>
             <button
               className={`hud-store-status ${game.open ? "" : "is-closed"}`}
-              onClick={() => void send({ type: "open" })}
-              title="Ubah status toko"
+              disabled={busy}
+              onClick={() =>
+                game.open
+                  ? setPanel("dayEnd")
+                  : void send({ type: "openStore" })
+              }
+              title={
+                game.open
+                  ? "Tutup toko & akhiri hari"
+                  : "Buka toko dan mulai hari"
+              }
             >
               <i />
-              {game.open ? "TOKO BUKA" : "TOKO TUTUP"}
+              {game.open ? "BUKA · TUTUP TOKO?" : "TUTUP · BUKA TOKO"}
             </button>
           </div>
           <div className="hud-level">
@@ -265,12 +280,27 @@ export default function GameHUD() {
         </div>
       )}
       <div className="hud-bottom-left">
-        <span className="hud-location-marker">S</span>
+        <span className="hud-location-marker">
+          {Array.from(appearance.name)[0]?.toUpperCase()}
+        </span>
         <div>
           JL. MELODI NO. 12<strong>TOKO MILIKMU</strong>
         </div>
       </div>
       <div className="hud-bottom-center">
+        {!game.open && (
+          <button
+            className="open-store-button"
+            disabled={busy}
+            onClick={() => void send({ type: "openStore" })}
+          >
+            <DoorOpen size={20} />
+            <span>
+              Buka toko<small>Mulai melayani pelanggan</small>
+            </span>
+            <span>▶</span>
+          </button>
+        )}
         <div className="game-controls">
           <span>
             <kbd>W A S D</kbd> Gerak

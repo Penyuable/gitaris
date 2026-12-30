@@ -41,7 +41,7 @@ const signs: Record<
   },
 };
 
-function createArtwork(kind: SignKind): HTMLCanvasElement {
+function createArtwork(kind: SignKind, name: string): HTMLCanvasElement {
   const spec = signs[kind];
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -70,10 +70,10 @@ function createArtwork(kind: SignKind): HTMLCanvasElement {
     ctx.fillText(text, canvas.width / 2, canvas.height * y);
   };
   if (kind === "wall") {
-    line("S E N A R", 0.35, 0.62, "Georgia");
+    line(name.toUpperCase(), 0.35, 0.62, "Georgia");
     line("GUITARS & GOOD COMPANY", 0.87, 0.16);
   } else if (kind === "counter") {
-    line("senar", 0.38, 0.73, "Georgia");
+    line(name, 0.38, 0.73, "Georgia");
     line("find your sound.", 0.86, 0.15);
   } else if (kind === "poster") {
     line("MAKE", 0.19, 0.24, "Arial", "700");
@@ -86,14 +86,20 @@ function createArtwork(kind: SignKind): HTMLCanvasElement {
   return canvas;
 }
 
-export default function StoreSign({ kind }: { kind: SignKind }) {
+export default function StoreSign({
+  kind,
+  name = "Senar Music Store",
+}: {
+  kind: SignKind;
+  name?: string;
+}) {
   const gl = useThree((s) => s.gl);
   const texture = useMemo(() => {
-    const map = new THREE.CanvasTexture(createArtwork(kind));
+    const map = new THREE.CanvasTexture(createArtwork(kind, name));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     return map;
-  }, [kind, gl]);
+  }, [kind, name, gl]);
   useEffect(() => () => texture.dispose(), [texture]);
   const spec = signs[kind];
   return (

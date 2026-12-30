@@ -10,6 +10,7 @@ import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import * as THREE from "three";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog } from "@/game/catalog";
+import StoreSign from "./StoreSign";
 
 function Box({
   p,
@@ -347,17 +348,7 @@ function Room() {
           c="#7b866b"
         />
       ))}
-      <Html
-        zIndexRange={[20, 0]}
-        position={[-1.5, 2.9, -4.08]}
-        center
-        distanceFactor={15}
-        transform
-      >
-        <div className="wall-sign">
-          S E N A R <small>GUITARS & GOOD COMPANY</small>
-        </div>
-      </Html>
+      <StoreSign kind="wall" />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i}>
           <Box
@@ -403,16 +394,7 @@ function Room() {
       <Box p={[-4.2, 1.34, 1.6]} s={[0.08, 0.4, 0.09]} c="#454c3d" />
       <Box p={[-4.2, 1.28, 1.9]} s={[0.65, 0.04, 0.25]} c="#4d5448" />
       <Box p={[-3, 1.35, 1.8]} s={[0.4, 0.23, 0.35]} c="#465043" />
-      <Html
-        zIndexRange={[20, 0]}
-        position={[-3.8, 0.62, 2.32]}
-        transform
-        distanceFactor={14}
-      >
-        <div className="counter-sign">
-          senar<span>find your sound.</span>
-        </div>
-      </Html>
+      <StoreSign kind="counter" />
       <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c="#a0845f" />
       <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c="#dfcfad" />
       {Array.from({ length: 6 }, (_, i) => (
@@ -466,34 +448,12 @@ function Room() {
         </group>
       ))}
       <Box p={[0, 0.04, 3.5]} s={[2.2, 0.04, 1.05]} c="#6f7d5f" />
-      <Html
-        zIndexRange={[20, 0]}
-        position={[0, 0.08, 3.5]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        transform
-        distanceFactor={16}
-      >
-        <div className="welcome-mat">GOOD VIBES ONLY</div>
-      </Html>
+      <StoreSign kind="mat" />
       <Plant position={[-5, 0, 3.6]} />
       <Plant position={[2.4, 0, -3.65]} />
       <Plant position={[5, 0, -0.8]} />
       <Box p={[-5.42, 2.1, 2.5]} s={[0.08, 1.2, 1.5]} c="#d5c29e" />
-      <Html
-        zIndexRange={[20, 0]}
-        position={[-5.3, 2.1, 2.5]}
-        rotation={[0, Math.PI / 2, 0]}
-        transform
-        distanceFactor={13}
-      >
-        <div className="poster">
-          MAKE
-          <br />
-          SOME
-          <br />
-          <em>noise.</em>
-        </div>
-      </Html>
+      <StoreSign kind="poster" />
       {[
         [-3.6, 3.5, -2],
         [0, 3.5, -2],

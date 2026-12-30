@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { gameRequest } from "@/server/persistence";
+import { isAllowedOrigin } from "@/server/request-origin";
 export const runtime = "nodejs";
 const schema = z
   .object({
@@ -62,10 +63,7 @@ export async function GET() {
 }
 export async function POST(req: Request) {
   try {
-    if (
-      req.headers.get("origin") &&
-      new URL(req.url).host !== new URL(req.headers.get("origin")!).host
-    )
+    if (!isAllowedOrigin(req))
       return NextResponse.json(
         { error: "Origin tidak diizinkan." },
         { status: 403 },

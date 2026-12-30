@@ -38,6 +38,8 @@ WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near statio
 
 Management panels contain keyboard focus and their own scroll area. The background world and HUD are inert while a panel is open. Three.js HTML labels live in a clipped, isolated stacking context with bounded z-index ranges, so scene text cannot render over inventory or other menus. Camera orbit and movement are disabled while a panel is open.
 
+Decorative lettering on the wall, cashier desk, poster, and welcome mat uses local canvas textures on depth-tested 3D planes. Its size, perspective, and occlusion follow the furniture; only interactive station labels and the player indicator use HTML overlays. No remote font files are required.
+
 One day is 20 real minutes; store hours are 09:00–21:00. Pause stops the clock. Customers have budgets and patience. Supplier prices, delivery times, and defect rates differ. Prices include shipping and repair costs in profit calculations. Finances show the current day's revenue in the HUD and total revenue, COGS, expenses, net profit, chart, and ledger in the dashboard.
 
 ## Verify

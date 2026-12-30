@@ -7,7 +7,11 @@ const initial = await fetch(`${base}/api/game`);
 assert.equal(initial.status, 200);
 const cookie = initial.headers.get("set-cookie")?.split(";")[0];
 assert.ok(cookie, "server assigns an isolated save session");
-const headers = { "Content-Type": "application/json", Cookie: cookie };
+const headers = {
+  "Content-Type": "application/json",
+  Cookie: cookie,
+  Origin: new URL(base).origin,
+};
 const command = async (body) => {
   const response = await fetch(`${base}/api/game`, {
     method: "POST",

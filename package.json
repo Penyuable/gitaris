@@ -13,7 +13,8 @@
     "test:smoke": "node scripts/smoke.mjs",
     "test:store": "node scripts/store-smoke.mjs",
     "format": "prettier --write src tests scripts prisma/seed.ts",
-    "test:mobile": "node scripts/mobile-smoke.mjs"
+    "test:mobile": "node scripts/mobile-smoke.mjs",
+    "start:tunnel": "next start --hostname 127.0.0.1 --port 3001"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

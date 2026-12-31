@@ -18,7 +18,7 @@ export interface Product {
 }
 const entries: [string, string, Category, string, number, string][] = [
   ["Fendi", "Coast 60", "Gitar", "Strat-style", 3500000, "#e5b56a"],
-  ["Fendi", "Daybreak", "Gitar", "Tele-style", 4200000, "#77b8a6"],
+  ["Fendi", "Daybreak", "Gitar", "Tele-style", 4200000, "#497b81"],
   ["Gisbon", "Ember One", "Gitar", "Les Paul-style", 6500000, "#b96539"],
   ["Pieres", "Aurora 24", "Gitar", "PRS-style", 8000000, "#818bbf"],
   ["Ibanex", "Velocity", "Gitar", "Superstrat", 3900000, "#636b73"],

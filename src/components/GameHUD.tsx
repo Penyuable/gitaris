@@ -23,8 +23,11 @@ import {
   ChevronUp,
   Paintbrush,
   DoorOpen,
+  LayoutGrid,
+  ChevronRight,
 } from "lucide-react";
 import { useGame, type Panel } from "@/stores/game";
+import { useMobile } from "./useMobile";
 import { level, money } from "@/game/engine";
 import { defaultAppearance } from "@/game/customization";
 
@@ -52,6 +55,7 @@ const missions: { label: string; panel: Panel }[] = [
 ];
 
 export default function GameHUD() {
+  const mobile = useMobile();
   const game = useGame((s) => s.game)!;
   const appearance = game.appearance ?? defaultAppearance();
   const busy = useGame((s) => s.busy);
@@ -103,6 +107,97 @@ export default function GameHUD() {
     qc: game.inventory.filter((i) => !i.checked).length,
     customers: game.customers.length,
   };
+  if (mobile) {
+    const shortcuts = [
+      ["inventory", "Stok"],
+      ["market", "Pasar"],
+      ["orders", "Paket"],
+      ["customers", "Pembeli"],
+    ] as const;
+    return (
+      <div
+        className="game-hud mobile-hud"
+        inert={panel !== null}
+        aria-hidden={panel !== null}
+      >
+        <header className="mobile-status game-glass">
+          <button
+            className="mobile-balance"
+            onClick={() => setPanel("finance")}
+            aria-label={"Keuangan · " + money(game.cash)}
+          >
+            {appearance.logo ? (
+              <img src={appearance.logo} alt="" />
+            ) : (
+              <Guitar size={22} />
+            )}
+            <span>
+              <small>{appearance.name}</small>
+              <strong>{money(game.cash)}</strong>
+            </span>
+          </button>
+          <div className="mobile-time">
+            <small>Hari {day}</small>
+            <b>{time}</b>
+          </div>
+          <button
+            className="mobile-open"
+            data-open={game.open}
+            disabled={busy}
+            onClick={() =>
+              game.open ? setPanel("dayEnd") : void send({ type: "openStore" })
+            }
+          >
+            <DoorOpen size={17} />
+            {game.open ? "Tutup" : "Buka"} toko
+          </button>
+          <button
+            className="mobile-pause"
+            aria-label="Jeda"
+            onClick={() => setPanel("pause")}
+          >
+            <Pause size={20} />
+          </button>
+        </header>
+        {notice ? (
+          <div className="mobile-message" role="status">
+            {notice}
+          </div>
+        ) : (
+          game.tutorial < 5 && (
+            <button
+              className="mobile-mission"
+              onClick={() => setPanel(objective.panel)}
+            >
+              <b>{game.tutorial + 1}/5</b>
+              {objective.label}
+              <ChevronRight size={15} />
+            </button>
+          )
+        )}
+        <nav className="mobile-dock game-glass" aria-label="Fitur permainan">
+          {shortcuts.map(([id, label]) => {
+            const shortcut = gameShortcuts.find((s) => s.id === id)!;
+            return (
+              <button
+                key={id}
+                onClick={() => setPanel(id)}
+                aria-label={shortcut.label}
+              >
+                <shortcut.icon size={21} />
+                {label}
+                {badges[id] > 0 && <b>{badges[id]}</b>}
+              </button>
+            );
+          })}
+          <button onClick={() => setPanel("more")}>
+            <LayoutGrid size={21} />
+            Menu{badges.qc > 0 && <b>{badges.qc}</b>}
+          </button>
+        </nav>
+      </div>
+    );
+  }
   return (
     <div
       className="game-hud"
@@ -349,5 +444,65 @@ export default function GameHUD() {
         </small>
       </div>
     </div>
+  );
+}
+
+export function MobileMenu() {
+  const { game, setPanel, load, busy } = useGame();
+  const [saved, setSaved] = useState(false);
+  if (!game) return null;
+  const waiting = game.inventory.filter((i) => !i.checked).length;
+  return (
+    <>
+      <div className="mobile-progress">
+        <strong>Level {level(game)}</strong>
+        <span>{game.xp % 150}/150 XP</span>
+        <span>
+          <Star size={14} /> {game.reputation}/100
+        </span>
+      </div>
+      <div className="mobile-menu-grid">
+        {gameShortcuts.map((entry) => (
+          <button key={entry.key} onClick={() => setPanel(entry.id)}>
+            <entry.icon size={21} />
+            {entry.id === "qc" ? "QC barang" : entry.label}
+            {entry.id === "qc" && waiting > 0 && <b>{waiting}</b>}
+          </button>
+        ))}
+        <button onClick={() => setPanel("help")}>
+          <HelpCircle size={21} />
+          Panduan
+        </button>
+        <button
+          disabled={busy}
+          onClick={async () => {
+            await load();
+            setSaved(!useGame.getState().error);
+          }}
+        >
+          {saved ? <Check size={21} /> : <Save size={21} />}
+          {saved ? "Tersimpan" : "Simpan"}
+        </button>
+        {typeof document !== "undefined" && document.fullscreenEnabled && (
+          <button
+            onClick={async () => {
+              try {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else await document.documentElement.requestFullscreen();
+              } catch {
+                useGame.setState({ error: "Layar penuh tidak tersedia." });
+              }
+            }}
+          >
+            <Maximize2 size={21} />
+            Layar penuh
+          </button>
+        )}
+        <button onClick={() => setPanel("pause")}>
+          <Pause size={21} />
+          Jeda & setelan
+        </button>
+      </div>
+    </>
   );
 }

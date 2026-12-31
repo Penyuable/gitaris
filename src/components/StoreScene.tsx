@@ -1,4 +1,5 @@
 "use client";
+import { ShoppingBag,Truck,CheckCheck,MessageCircle } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, RoundedBox } from "@react-three/drei";
 import { Suspense, useEffect, useRef, useState, useMemo } from "react";
@@ -7,6 +8,9 @@ import { useGame, type Panel } from "@/stores/game";
 import { staff, onDuty, premises } from "@/game/business";
 import { catalog } from "@/game/catalog";
 import { createLabelProjector } from "./scene-label";
+import TouchControls, { type Stick } from "./TouchControls";
+import { useMobile } from "./useMobile";
+import { groundMotion, stationAt, stationNames } from "@/game/mobile";
 import { Instrument } from "./Instrument";
 import StoreSign from "./StoreSign";
 import StoreDecorations from "./StoreDecorations";
@@ -60,7 +64,11 @@ const stations = [
   },
 ] as const;
 type Labels = Map<string, HTMLDivElement>;
-type OverlayProps = { labels: Labels; setNear: (text: string) => void };
+type OverlayProps = {
+  labels: Labels;
+  stick: Stick;
+  setNear: (station: ReturnType<typeof stationAt>) => void;
+};
 function Person({
   position,
   color = "#657b5c",
@@ -69,6 +77,7 @@ function Person({
   index = 0,
   labels,
   labelId,
+  stick,
   setNear,
 }: {
   position: [number, number, number];
@@ -78,6 +87,7 @@ function Person({
   index?: number;
   labels?: Labels;
   labelId?: string;
+  stick?: Stick;
   setNear?: OverlayProps["setNear"];
 }) {
   const group = useRef<THREE.Group>(null);
@@ -87,6 +97,7 @@ function Person({
   const pos = useRef(new THREE.Vector3(...position));
   const near = useRef("");
   const project = useMemo(createLabelProjector, []);
+  const compact=useMobile();
   const panel = useGame((s) => s.panel);
   const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const hasBench = useGame((s) =>
@@ -114,13 +125,7 @@ function Person({
         return;
       keys.current.add(e.code);
       if (e.code === "KeyE" && !panel) {
-        const x = pos.current.x,
-          z = pos.current.z;
-        if (x > 5.6) setPanel("inventory");
-        else if (x > 2 && z < -1) setPanel("qc");
-        else if (x > 2 && z > 1) setPanel("orders");
-        else if (x < -2 && z > 0.8) setPanel("market");
-        else setPanel("customers");
+        setPanel(stationAt(pos.current.x, pos.current.z));
       }
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
@@ -142,9 +147,21 @@ function Person({
         const k = keys.current;
         let dx = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0),
           dz = (k.has("KeyS") ? 1 : 0) - (k.has("KeyW") ? 1 : 0);
+        const touch = stick && Math.hypot(stick.x, stick.y);
+        if (touch)
+          ({ dx, dz } = groundMotion(
+            stick.x,
+            stick.y,
+            Math.atan2(
+              camera.matrixWorld.elements[8],
+              camera.matrixWorld.elements[10],
+            ),
+          ));
         moving = !!(dx || dz);
         const length = Math.hypot(dx, dz) || 1;
-        const speed = (k.has("ShiftLeft") ? 4 : 2.3) * Math.min(dt, 0.05);
+        const speed =
+          (touch ? touch * 3.6 : k.has("ShiftLeft") ? 4 : 2.3) *
+          Math.min(dt, 0.05);
         const nx = THREE.MathUtils.clamp(
           pos.current.x + (dx / length) * speed,
           -4.6,
@@ -172,16 +189,7 @@ function Person({
         if (moving) group.current.rotation.y = Math.atan2(dx, dz);
       }
       group.current.position.copy(pos.current);
-      const n =
-        pos.current.x > 5.6
-          ? "Inventori"
-          : pos.current.x > 2 && pos.current.z < -1
-            ? "Meja quality control"
-            : pos.current.x > 2 && pos.current.z > 1
-              ? "Area pengiriman"
-              : pos.current.x < -2 && pos.current.z > 0.8
-                ? "Komputer · Tokopaedi"
-                : "Pelanggan & kasir";
+      const n = stationAt(pos.current.x, pos.current.z);
       if (near.current !== n) {
         near.current = n;
         setNear?.(n);
@@ -206,7 +214,7 @@ function Person({
         size,
         group.current.position,
         2.1,
-        player ? 18 : 17,
+        player ? 18 : 17,compact,
       );
     if (left.current && right.current) {
       left.current.rotation.x = moving
@@ -253,11 +261,13 @@ function Hotspot({
 }) {
   return (
     <button
+      aria-label={label}
       className="scene-tag"
       onClick={() => useGame.getState().setPanel(panel)}
     >
       <span>{icon}</span>
-      {label}
+      {panel==="market"?<ShoppingBag/>:panel==="qc"?<CheckCheck/>:panel==="orders"?<Truck/>:<MessageCircle/>}
+      <em>{label}</em>
       <b>↗</b>
     </button>
   );
@@ -289,12 +299,13 @@ function Plant({ position }: { position: [number, number, number] }) {
     </group>
   );
 }
-function Room({ labels, setNear }: OverlayProps) {
+function Room({ labels, setNear, stick }: OverlayProps) {
   const project = useMemo(createLabelProjector, []);
+  const compact=useMobile();
   useFrame(({ camera, size }) => {
     if (useGame.getState().panel) return;
     for (const station of stations)
-      project(labels.get(station.id), camera, size, station.position);
+      project(labels.get(station.id), camera, size, station.position,0,17,compact);
   });
   const game = useGame((s) => s.game)!;
   const appearance = game.appearance ?? defaultAppearance();
@@ -538,6 +549,7 @@ function Room({ labels, setNear }: OverlayProps) {
         player
         labels={labels}
         labelId="player"
+        stick={stick}
         setNear={setNear}
         position={[-1.6, 0, 1.8]}
         color="#e1be80"
@@ -568,10 +580,23 @@ function Room({ labels, setNear }: OverlayProps) {
     </group>
   );
 }
+function Framing({ mobile, extra }: { mobile: boolean; extra: number }) {
+  const { camera, size } = useThree();
+  useEffect(() => {
+    const ratio = size.width / size.height;
+    camera.zoom = mobile
+      ? (Math.min(ratio > 1.35 ? 0.78 : 1, ratio * 1.05) * 14) / (14 + extra)
+      : 1;
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height, mobile, extra]);
+  return null;
+}
 export default function StoreScene() {
   const customers = useGame((s) => s.game?.customers);
   const labels = useMemo<Labels>(() => new Map(), []);
-  const [near, setNear] = useState("");
+  const [near, setNear] = useState<ReturnType<typeof stationAt>>("customers");
+  const mobile = useMobile();
+  const stick = useMemo(() => ({ x: 0, y: 0 }), []);
   function anchor(id: string) {
     return (node: HTMLDivElement | null) => {
       if (node) labels.set(id, node);
@@ -584,11 +609,12 @@ export default function StoreScene() {
   return (
     <>
       <Canvas
-        shadows={quality !== "Rendah"}
-        dpr={quality === "Tinggi" ? [1, 2] : [1, 1.3]}
+        shadows={quality !== "Rendah" && (!mobile || quality === "Tinggi")}
+        dpr={quality === "Tinggi" ? [1, 2] : mobile ? 1 : [1, 1.3]}
         camera={{ position: [13, 12, 17], fov: 36 }}
         gl={{ antialias: true, alpha: true }}
       >
+        <Framing mobile={mobile} extra={extra} />
         <color attach="background" args={["#e9e6dc"]} />
         <fog attach="fog" args={["#e9e6dc", 35, 65]} />
         <ambientLight intensity={1.5} />
@@ -605,15 +631,17 @@ export default function StoreScene() {
           shadow-bias={-0.001}
         />
         <Suspense fallback={null}>
-          <Room labels={labels} setNear={setNear} />
-          <ContactShadows
-            position={[0, -0.51, 0]}
-            opacity={0.28}
-            scale={24 + extra * 2}
-            blur={2.7}
-            far={8}
-            resolution={256}
-          />
+          <Room labels={labels} setNear={setNear} stick={stick} />
+          {(!mobile || quality === "Tinggi") && (
+            <ContactShadows
+              position={[0, -0.51, 0]}
+              opacity={0.28}
+              scale={24 + extra * 2}
+              blur={2.7}
+              far={8}
+              resolution={256}
+            />
+          )}
         </Suspense>
         <OrbitControls
           makeDefault
@@ -628,6 +656,7 @@ export default function StoreScene() {
           minAzimuthAngle={-Math.PI / 2.5}
         />
       </Canvas>
+      {mobile && !panel && <TouchControls stick={stick} near={near} />}
       <div className="scene-labels" hidden={panel !== null}>
         {stations.map((station) => (
           <div
@@ -653,7 +682,7 @@ export default function StoreScene() {
         ))}
         <div className="scene-anchor player-label" ref={anchor("player")}>
           <span>KAMU</span>
-          <small>E · {near}</small>
+          <small>E · {stationNames[near]}</small>
         </div>
       </div>
     </>

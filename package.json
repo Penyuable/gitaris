@@ -12,7 +12,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "test:smoke": "node scripts/smoke.mjs",
     "test:store": "node scripts/store-smoke.mjs",
-    "format": "prettier --write src tests scripts prisma/seed.ts"
+    "format": "prettier --write src tests scripts prisma/seed.ts",
+    "test:mobile": "node scripts/mobile-smoke.mjs"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
@@ -33,6 +34,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.180.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "prisma": "6.19.3",
     "tailwindcss": "^4.1.0",

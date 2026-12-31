@@ -12,6 +12,7 @@ export function createLabelProjector() {
     position: Vector3,
     height = 0,
     factor = 17,
+    fixedSize=false,
   ) {
     if (!element) return;
     point.copy(position);
@@ -23,7 +24,7 @@ export function createLabelProjector() {
     if (!visible) return;
     const x = ((1 + point.x) * size.width) / 2;
     const y = ((1 - point.y) * size.height) / 2;
-    const scale =
+    const scale =fixedSize?1:
       (factor * camera.projectionMatrix.elements[5]) / (2 * distance);
     const transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) translate(-50%,-50%) scale(${scale.toFixed(4)})`;
     if (lastTransform.get(element) === transform) return;

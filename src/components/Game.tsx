@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Search,
   Plus,
+  ChevronDown,
 } from "lucide-react";
 import {
   staff,
@@ -29,7 +30,8 @@ import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
 import { money, level, pricing, type Item, type Customer } from "@/game/engine";
 import DeviceLink from "./DeviceLink";
-import GameHUD, { gameShortcuts } from "./GameHUD";
+import { useMobile } from "./useMobile";
+import GameHUD, { gameShortcuts, MobileMenu } from "./GameHUD";
 import GameDialog from "./GameDialog";
 import CustomizePanel from "./CustomizePanel";
 import DayEndPanel from "./DayEndPanel";
@@ -230,6 +232,7 @@ export default function Game() {
 }
 
 function Panels({ panel }: { panel: Panel }) {
+  const mobile = useMobile();
   const linked = useGame((s) => s.linked);
   const { game, send, setPanel, busy, quality, setQuality } = useGame();
   const [selling, setSelling] = useState(false);
@@ -242,6 +245,7 @@ function Panels({ panel }: { panel: Panel }) {
   const [reset, setReset] = useState(false);
   const [filter, setFilter] = useState("Semua");
   if (!game) return null;
+  if (panel === "more") return <MobileMenu />;
   if (panel === "customize") return <CustomizePanel />;
   if (panel === "dayEnd") return <DayEndPanel />;
   const filtered = catalog.filter(
@@ -307,6 +311,7 @@ function Panels({ panel }: { panel: Panel }) {
                 />
               </label>
               <select
+                aria-label="Kategori"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               >
@@ -340,61 +345,111 @@ function Panels({ panel }: { panel: Panel }) {
                 const s = suppliers.find((s) => s.id === supplier)!;
                 return (
                   <article className="product-card" key={p.id}>
-                    <button
-                      className="art-button"
-                      onClick={() =>
-                        setSelected(selected === p.id ? null : p.id)
-                      }
-                    >
-                      <ProductArt product={p} />
-                      <span className="product-tag">
-                        {p.category}
-                        {p.category !== "Aksesori" ? " · Lihat 3D" : ""}
-                      </span>
-                    </button>
-                    <div className="product-info">
-                      <small>
-                        {p.brand.toUpperCase()} · {p.subcategory}
-                      </small>
-                      <h3>{p.model}</h3>
-                      <strong>
-                        {money(Math.round(p.purchasePrice * s.multiplier))}
-                      </strong>
-                      <p>Harga pasar {money(p.marketPrice)}</p>
-                      {selected === p.id && p.category !== "Aksesori" && (
-                        <>
-                          <Preview product={p} />
-                          <small>Geser untuk memutar · Cubit untuk zoom</small>
-                        </>
-                      )}
-                      {selected === p.id && (
-                        <div className="specs">
-                          {p.description}
-                          {Object.entries(p.specifications).map(([k, v]) => (
-                            <p key={k}>
-                              {k}: {v}
-                            </p>
-                          ))}
-                        </div>
-                      )}
+                    {mobile ? (
                       <button
-                        className="primary"
-                        disabled={
-                          busy ||
-                          game.cash <
-                            p.purchasePrice * s.multiplier + s.shipping
-                        }
+                        className="item-summary"
+                        aria-expanded={selected === p.id}
                         onClick={() =>
-                          void send({
-                            type: "purchase",
-                            productId: p.id,
-                            supplierId: supplier,
-                          })
+                          setSelected(selected === p.id ? null : p.id)
                         }
                       >
-                        <Plus size={15} /> Beli stok <ShoppingBag size={14} />
+                        <ProductArt product={p} small />
+                        <span>
+                          <small>
+                            {p.subcategory}
+                            {p.category !== "Aksesori" && " · 3D"}
+                          </small>
+                          <strong>{p.name}</strong>
+                          <b>
+                            {money(Math.round(p.purchasePrice * s.multiplier))}
+                          </b>
+                        </span>
+                        <ChevronDown size={19} />
                       </button>
-                    </div>
+                    ) : (
+                      <button
+                        className="art-button"
+                        onClick={() =>
+                          setSelected(selected === p.id ? null : p.id)
+                        }
+                      >
+                        <ProductArt product={p} />
+                        <span className="product-tag">
+                          {p.category}
+                          {p.category !== "Aksesori" ? " · Lihat 3D" : ""}
+                        </span>
+                      </button>
+                    )}
+                    {(!mobile || selected === p.id) && (
+                      <div className="product-info">
+                        {!mobile && (
+                          <>
+                            <small>
+                              {p.brand.toUpperCase()} · {p.subcategory}
+                            </small>
+                            <h3>{p.model}</h3>
+                            <strong>
+                              {money(
+                                Math.round(p.purchasePrice * s.multiplier),
+                              )}
+                            </strong>
+                          </>
+                        )}
+                        <p>Harga pasar {money(p.marketPrice)}</p>
+                        {selected === p.id && p.category !== "Aksesori" && (
+                          <>
+                            <Preview product={p} />
+                            <small>
+                              Geser untuk memutar · Cubit untuk zoom
+                            </small>
+                          </>
+                        )}
+                        {selected === p.id && (
+                          <div className="specs">
+                            {!mobile && p.description}
+                            {Object.entries(p.specifications).map(([k, v]) => (
+                              <p key={k}>
+                                {k}: {v}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        <button
+                          className="primary"
+                          disabled={
+                            busy ||
+                            game.cash <
+                              p.purchasePrice * s.multiplier + s.shipping
+                          }
+                          onClick={() =>
+                            void send({
+                              type: "purchase",
+                              productId: p.id,
+                              supplierId: supplier,
+                            })
+                          }
+                        >
+                          {mobile ? (
+                            game.cash <
+                            Math.round(p.purchasePrice * s.multiplier) +
+                              s.shipping ? (
+                              "Kas tidak cukup"
+                            ) : (
+                              "Beli + ongkir · " +
+                              money(
+                                Math.round(p.purchasePrice * s.multiplier) +
+                                  s.shipping,
+                              )
+                            )
+                          ) : (
+                            <>
+                              <Plus size={15} /> Beli stok{" "}
+                              <ShoppingBag size={14} />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -423,7 +478,11 @@ function Panels({ panel }: { panel: Panel }) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select
+            aria-label="Lokasi stok"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
             {["Semua", "Display", "Gudang", "QC", "Online"].map((x) => (
               <option key={x}>{x}</option>
             ))}
@@ -946,9 +1005,10 @@ function Panels({ panel }: { panel: Panel }) {
           diretur.
         </p>
         <p className="muted">
-          WASD bergerak · Shift berlari · E interaksi · Drag mouse memutar
-          kamera · Scroll zoom · Tab inventori · Esc pause. Waktu hanya berjalan
-          saat game terbuka, dan berhenti di menu pause.
+          {mobile
+            ? "Geser joystick kiri untuk berjalan. Ketuk tombol tangan kanan untuk berinteraksi. Geser layar untuk memutar kamera, cubit untuk zoom. Ketuk barang untuk membuka detail dan aksi."
+            : "WASD bergerak · Shift berlari · E interaksi · Drag mouse memutar kamera · Scroll zoom · Tab inventori · Esc pause."}{" "}
+          Waktu hanya berjalan saat game terbuka, dan berhenti di menu pause.
         </p>
       </>
     );
@@ -1063,6 +1123,7 @@ function Seller({
             Harga tawaran (Rp)
             <input
               type="number"
+              inputMode="numeric"
               value={bid}
               onChange={(e) => setBid(e.target.value)}
             />
@@ -1115,180 +1176,233 @@ function InventoryRow({
 }) {
   const { send, busy } = useGame();
   const [price, setPrice] = useState(item.price.toString());
+  const mobile = useMobile();
+  const [expanded, setExpanded] = useState(false);
   const p = catalog.find((p) => p.id === item.productId)!;
   const economics = pricing({ ...item, price: Number(price) || 0 });
   return (
     <article className="inventory-row">
-      <div className="inventory-top">
-        <ProductArt product={p} small />
-        <div>
-          <h3>{p.name}</h3>
-          <p>
-            {item.used ? "Bekas · " : ""}
-            {item.condition} · <b>{item.location}</b>
-          </p>
-          <small>
-            Modal {money(economics.total)} · Pasar {money(p.marketPrice)}
-          </small>
-        </div>
-        <span className="status-pill">
-          {item.checked ? "QC ✓" : "Perlu QC"}
-        </span>
-      </div>
-      {item.listing ? (
+      {mobile && (
+        <button
+          className="item-summary"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <ProductArt product={p} small />
+          <span>
+            <small>
+              {item.used ? "Bekas · " : ""}
+              {item.location} ·{" "}
+              {!item.checked
+                ? "Perlu QC"
+                : item.defective
+                  ? "Perlu perbaikan"
+                  : item.listing?.bid
+                    ? "Tawaran masuk"
+                    : item.listing
+                      ? "Iklan aktif"
+                      : item.condition}
+            </small>
+            <strong>{p.name}</strong>
+            <b>
+              {item.listing?.bid ? "Tawaran " : ""}
+              {money(item.listing?.bid ?? item.price)}
+            </b>
+          </span>
+          <ChevronDown size={19} />
+        </button>
+      )}
+      {(!mobile || expanded) && (
         <>
-          <div className="offer-details">
-            Iklan · {money(item.price)}
-            {item.listing.bid ? (
-              <>
-                <strong>Tawaran {money(item.listing.bid)}</strong>
-                <span>Laba {money(item.listing.bid - economics.total)}</span>
-              </>
-            ) : (
-              <span>Menunggu pembeli Tokopaedi…</span>
-            )}
-          </div>
-          <div className="button-row">
-            {item.listing.bid && (
-              <>
+          {mobile ? (
+            <p className="item-cost">
+              Modal {money(economics.total)} · Pasar {money(p.marketPrice)}
+            </p>
+          ) : (
+            <div className="inventory-top">
+              <ProductArt product={p} small />
+              <div>
+                <h3>{p.name}</h3>
+                <p>
+                  {item.used ? "Bekas · " : ""}
+                  {item.condition} · <b>{item.location}</b>
+                </p>
+                <small>
+                  Modal {money(economics.total)} · Pasar {money(p.marketPrice)}
+                </small>
+              </div>
+              <span className="status-pill">
+                {item.checked ? "QC ✓" : "Perlu QC"}
+              </span>
+            </div>
+          )}
+          {item.listing ? (
+            <>
+              <div className="offer-details">
+                Iklan · {money(item.price)}
+                {item.listing.bid ? (
+                  <>
+                    <strong>Tawaran {money(item.listing.bid)}</strong>
+                    <span>
+                      Laba {money(item.listing.bid - economics.total)}
+                    </span>
+                  </>
+                ) : (
+                  <span>Menunggu pembeli Tokopaedi…</span>
+                )}
+              </div>
+              <div className="button-row">
+                {item.listing.bid && (
+                  <>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void send({
+                          type: "sellOnline",
+                          id: item.id,
+                          price: item.listing?.bid,
+                        })
+                      }
+                    >
+                      Terima & jual
+                    </button>
+                    <button
+                      className="outline-button"
+                      disabled={busy}
+                      onClick={() =>
+                        void send({
+                          type: "declineOnline",
+                          id: item.id,
+                          price: item.listing?.bid,
+                        })
+                      }
+                    >
+                      Tunggu pembeli lain
+                    </button>
+                  </>
+                )}
                 <button
-                  className="primary"
+                  className="text-button"
                   disabled={busy}
-                  onClick={() =>
-                    void send({
-                      type: "sellOnline",
-                      id: item.id,
-                      price: item.listing?.bid,
-                    })
-                  }
+                  onClick={() => void send({ type: "unlist", id: item.id })}
                 >
-                  Terima & jual
+                  Tarik ke gudang
                 </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="price-controls">
+                <label>
+                  Harga jual
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1000}
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                  />
+                </label>
                 <button
                   className="outline-button"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    !Number.isSafeInteger(Number(price)) ||
+                    Number(price) < 1000
+                  }
                   onClick={() =>
                     void send({
-                      type: "declineOnline",
+                      type: "price",
                       id: item.id,
-                      price: item.listing?.bid,
+                      price: Number(price),
                     })
                   }
                 >
-                  Tunggu pembeli lain
+                  Simpan harga
                 </button>
-              </>
-            )}
-            <button
-              className="text-button"
-              disabled={busy}
-              onClick={() => void send({ type: "unlist", id: item.id })}
-            >
-              Tarik ke gudang
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="price-controls">
-            <label>
-              Harga jual
-              <input
-                type="number"
-                min={1000}
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </label>
-            <button
-              className="outline-button"
-              disabled={
-                busy ||
-                !Number.isSafeInteger(Number(price)) ||
-                Number(price) < 1000
-              }
-              onClick={() =>
-                void send({ type: "price", id: item.id, price: Number(price) })
-              }
-            >
-              Simpan harga
-            </button>
-            <div>
-              <small>Estimasi laba</small>
-              <strong
-                className={economics.profit >= 0 ? "green-text" : "expense"}
-              >
-                {money(economics.profit)}
-              </strong>
-              <small>
-                Margin{" "}
-                {Number.isFinite(economics.margin)
-                  ? economics.margin.toFixed(1)
-                  : "0"}
-                % · Markup {economics.markup.toFixed(1)}%
-              </small>
-            </div>
-          </div>
-          <div className="button-row">
-            {!item.checked ? (
-              <button
-                className="primary"
-                onClick={() => useGame.getState().setPanel("qc")}
-              >
-                Periksa di QC
-              </button>
-            ) : item.defective ? (
-              <>
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => void send({ type: "repair", id: item.id })}
-                >
-                  Perbaiki · Rp150.000
-                </button>
-                {!item.used && (
-                  <button
-                    className="outline-button"
-                    disabled={busy}
-                    onClick={() => void send({ type: "return", id: item.id })}
+                <div>
+                  <small>Estimasi laba</small>
+                  <strong
+                    className={economics.profit >= 0 ? "green-text" : "expense"}
                   >
-                    Retur ke supplier
+                    {money(economics.profit)}
+                  </strong>
+                  <small>
+                    Margin{" "}
+                    {Number.isFinite(economics.margin)
+                      ? economics.margin.toFixed(1)
+                      : "0"}
+                    % · Markup {economics.markup.toFixed(1)}%
+                  </small>
+                </div>
+              </div>
+              <div className="button-row">
+                {!item.checked ? (
+                  <button
+                    className="primary"
+                    onClick={() => useGame.getState().setPanel("qc")}
+                  >
+                    Periksa di QC
+                  </button>
+                ) : item.defective ? (
+                  <>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => void send({ type: "repair", id: item.id })}
+                    >
+                      Perbaiki · Rp150.000
+                    </button>
+                    {!item.used && (
+                      <button
+                        className="outline-button"
+                        disabled={busy}
+                        onClick={() =>
+                          void send({ type: "return", id: item.id })
+                        }
+                      >
+                        Retur ke supplier
+                      </button>
+                    )}
+                  </>
+                ) : online ? (
+                  <button
+                    className="primary"
+                    disabled={busy || Number(price) !== item.price}
+                    onClick={() =>
+                      void send({ type: "listOnline", id: item.id })
+                    }
+                  >
+                    {Number(price) !== item.price
+                      ? "Simpan harga dulu"
+                      : "Pasang iklan · " + money(item.price)}
+                  </button>
+                ) : (
+                  <button
+                    className={
+                      item.location === "Display" ? "outline-button" : "primary"
+                    }
+                    disabled={busy}
+                    onClick={() => void send({ type: "display", id: item.id })}
+                  >
+                    {item.location === "Display"
+                      ? "Pindah ke gudang"
+                      : "Pajang di toko"}{" "}
+                    <ArrowUpRight size={14} />
                   </button>
                 )}
-              </>
-            ) : online ? (
-              <button
-                className="primary"
-                disabled={busy || Number(price) !== item.price}
-                onClick={() => void send({ type: "listOnline", id: item.id })}
-              >
-                {Number(price) !== item.price
-                  ? "Simpan harga dulu"
-                  : "Pasang iklan · " + money(item.price)}
-              </button>
-            ) : (
-              <button
-                className={
-                  item.location === "Display" ? "outline-button" : "primary"
-                }
-                disabled={busy}
-                onClick={() => void send({ type: "display", id: item.id })}
-              >
-                {item.location === "Display"
-                  ? "Pindah ke gudang"
-                  : "Pajang di toko"}{" "}
-                <ArrowUpRight size={14} />
-              </button>
-            )}
-            <span className="muted">
-              Minat pelanggan:{" "}
-              {Number(price) > p.marketPrice * 1.3
-                ? "Rendah"
-                : Number(price) > p.marketPrice
-                  ? "Sedang"
-                  : "Tinggi"}
-            </span>
-          </div>
+                <span className="muted">
+                  Minat pelanggan:{" "}
+                  {Number(price) > p.marketPrice * 1.3
+                    ? "Rendah"
+                    : Number(price) > p.marketPrice
+                      ? "Sedang"
+                      : "Tinggi"}
+                </span>
+              </div>
+            </>
+          )}
         </>
       )}
     </article>

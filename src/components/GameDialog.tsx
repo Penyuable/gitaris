@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { money } from "@/game/engine";
+import { useMobile } from "./useMobile";
 import { X } from "lucide-react";
 import { useGame, type Panel } from "@/stores/game";
 
 const titles = {
+  more: "Menu toko",
   market: "Tokopaedi",
   inventory: "Inventori toko",
   orders: "Pengiriman",
@@ -25,6 +28,10 @@ export default function GameDialog({
   panel: NonNullable<Panel>;
   children: React.ReactNode;
 }) {
+  const mobile = useMobile();
+  const balance = useGame((s) =>
+    panel === "market" && mobile ? s.game?.cash : undefined,
+  );
   const setPanel = useGame((s) => s.setPanel);
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -66,7 +73,7 @@ export default function GameDialog({
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus();
     };
-  }, []);
+  }, [panel]);
   return (
     <div
       className="modal-backdrop"
@@ -89,6 +96,11 @@ export default function GameDialog({
                 : "SENAR · MANAJEMEN TOKO"}
             </span>
             <h2 id="game-dialog-title">{titles[panel]}</h2>
+            {balance !== undefined && (
+              <div className="market-cash" role="status">
+                Kas toko {money(balance)}
+              </div>
+            )}
           </div>
           <button
             ref={close}
@@ -100,7 +112,9 @@ export default function GameDialog({
             <kbd>ESC</kbd>
           </button>
         </div>
-        <div className="modal-content">{children}</div>
+        <div className="modal-content" key={panel} data-panel={panel}>
+          {children}
+        </div>
       </section>
     </div>
   );

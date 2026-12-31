@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { State, Command } from "@/game/engine";
 export type Panel =
+  | "more"
   | "market"
   | "inventory"
   | "orders"

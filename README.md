@@ -48,6 +48,10 @@ The shop occupies the entire viewport. Floating HUD panels show cash, level/XP, 
 
 WASD moves, Shift runs, mouse drag orbits, scroll zooms, E interacts near stations, Tab opens inventory, and Esc closes a panel or pauses. Keys 1–8 open inventory, marketplace, shipments, QC, customers, finances, upgrades, and shop customization respectively. Clickable station labels provide an alternative. Start with Rp25.000.000 and two starter instruments. Buy from Tokopaedi, wait for delivery, receive the package, complete six QC checks, set a selling price, display stock, and negotiate with arriving customers. Click a guitar or pedal in the catalog to rotate its 3D preview. The **Jual online** tab reserves a unit for online offers. After 15 game minutes, accept the offer, wait for another buyer or withdraw the listing. Some visitors sell used gear. Make up to three bids and confirm the agreed price before QC. Only defective supplier stock can be returned. Used items require repair if defective. Level 2 unlocks an additional rack.
 
+On phones, drag the left stick to walk. Tap the right action button to interact with the nearby station. Tap an item in Pasar or Stok to expand its details. Menu contains QC, upgrades, store design and help. Rotate the device to switch layouts without reloading.
+
+With the development server running, install WebKit once with `npx playwright install webkit` and run `npm run test:mobile`. The smoke test uses a fresh browser session on localhost, checks portrait and landscape layouts, and completes a purchase and QC cycle. Set `SHOTS` to a directory to save screenshots.
+
 Management panels contain keyboard focus and their own scroll area. The background world and HUD are inert while a panel is open. Three.js HTML labels live in a clipped, isolated stacking context with bounded z-index ranges, so scene text cannot render over inventory or other menus. Camera orbit and movement are disabled while a panel is open.
 
 Decorative lettering on the wall, cashier desk, poster, and welcome mat uses local canvas textures on depth-tested 3D planes. Its size, perspective, and occlusion follow the furniture; only interactive station labels and the player indicator use HTML overlays. No remote font files are required.
@@ -75,6 +79,6 @@ node scripts/tunnel-smoke.mjs
 
 Implemented: store environment, movement with simple furniture collision, orbit camera, interactions, Indonesian HUD, 32-product catalog, supplier choices, purchases, delayed deliveries, manual receiving, QC, defects/repairs/returns, inventory filtering, pricing/margins, manual display, three customer archetypes, negotiation, atomic checkout, finances, reputation/XP, rack upgrade, server saves, new-game confirmation, pause, graphics options, responsive desktop UI.
 
-Deferred: promotions, social media, complex repair simulation, authentication, multiple-save selection UI, GLB/texture pipeline, extensive NPC animations, and audio assets. Audio is silent in this slice. Mobile has responsive dashboards but movement still requires a keyboard. No external audio is fetched or generated. FPS targets have not been benchmarked across hardware.
+Deferred: promotions, social media, complex repair simulation, authentication, multiple-save selection UI, GLB/texture pipeline, extensive NPC animations, and audio assets. Audio is silent in this slice. No external audio is fetched or generated. FPS targets have not been benchmarked across hardware.
 
 See `IMPLEMENTATION.md` for the architecture. The Prisma schema models the implemented entities; later-phase domain tables are intentionally deferred. The supplied `PRD.md` remains unchanged.

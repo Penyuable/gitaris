@@ -24,6 +24,7 @@ import {
   type StoreStyle,
 } from "@/game/customization";
 import { money } from "@/game/engine";
+import type { SkyMode } from "@/game/night";
 
 const icons = {
   plant: Flower2,
@@ -42,6 +43,7 @@ export default function CustomizePanel() {
   const [name, setName] = useState(appearance.name);
   const [color, setColor] = useState(appearance.color);
   const [style, setStyle] = useState<StoreStyle>(appearance.style);
+  const [sky, setSky] = useState<SkyMode>(appearance.sky ?? "auto");
   const [upload, setUpload] = useState<string | null | undefined>(undefined);
   const [reading, setReading] = useState(false);
   const [logoError, setLogoError] = useState("");
@@ -68,7 +70,8 @@ export default function CustomizePanel() {
     upload !== undefined ||
     name.trim() !== appearance.name ||
     color !== appearance.color ||
-    style !== appearance.style;
+    style !== appearance.style ||
+    sky !== (appearance.sky ?? "auto");
   return (
     <div className="customize-panel">
       <div className="customize-intro">
@@ -86,13 +89,38 @@ export default function CustomizePanel() {
         onSubmit={async (e) => {
           e.preventDefault();
           if (reading || busy || !changed) return;
-          await send({ type: "customize", name, color, style, logo: upload });
+          await send({
+            type: "customize",
+            name,
+            color,
+            style,
+            sky,
+            logo: upload,
+          });
           if (!useGame.getState().error) {
             setSaved(true);
             setUpload(undefined);
           }
         }}
       >
+        <label className="setting-row sky-picker">
+          <span>
+            Suasana toko
+            <small>Mode otomatis menjadi malam mulai pukul 18.00.</small>
+          </span>
+          <select
+            aria-label="Suasana toko"
+            value={sky}
+            onChange={(e) => {
+              setSky(e.target.value as SkyMode);
+              setSaved(false);
+            }}
+          >
+            <option value="auto">Otomatis</option>
+            <option value="day">Siang</option>
+            <option value="night">Malam berbintang</option>
+          </select>
+        </label>
         <div
           className="customize-preview"
           style={{ background: palette.walls }}

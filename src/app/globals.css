@@ -2197,6 +2197,59 @@ body {
     scroll-behavior: auto !important;
   }
 }
+.sky-picker {
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.sky-picker > span {
+  font-size: 13px;
+  color: #71855a;
+}
+.sky-picker small {
+  display: block;
+  font-size: 10px;
+  line-height: 1.7;
+  color: #98a98a;
+  margin-top: 5px;
+}
+.sky-picker select {
+  font-size: 12px;
+  max-width: 190px;
+}
+.game-shell.is-night::after {
+  background: linear-gradient(
+    180deg,
+    #08112820,
+    transparent 26%,
+    transparent 72%,
+    #07102675
+  );
+  box-shadow: inset 0 0 120px #07112940;
+}
+.game-shell.is-night .game-controls {
+  color: #b8c7dc;
+  text-shadow: 0 1px 4px #050e20;
+}
+.game-shell.is-night .hud-bottom-left,
+.game-shell.is-night .hud-bottom-right {
+  color: #b6c5d8;
+  text-shadow: 0 1px 4px #071224;
+}
+.game-shell.is-night .hud-bottom-right small {
+  color: #9cacc2;
+}
+.game-shell.is-night .preview-caption {
+  color: #75836c;
+}
+@media (max-width: 480px) {
+  .sky-picker {
+    flex-wrap: wrap;
+  }
+  .sky-picker select {
+    width: 100%;
+    max-width: none;
+  }
+}
 
 .hud-store-name {
   min-width: 0;
@@ -3004,4 +3057,6 @@ body {
   margin: 16px 0;
   border-radius: 12px;
 }
-.team-summary p { margin: 6px 0; }
+.team-summary p {
+  margin: 6px 0;
+}

@@ -64,6 +64,7 @@ const schema = z
       .regex(/^#[0-9a-f]{6}$/i)
       .optional(),
     style: z.enum(["cozy", "modern", "industrial"]).optional(),
+    sky: z.enum(["auto", "day", "night"]).optional(),
   })
   .strict();
 const pairing = z.discriminatedUnion("type", [

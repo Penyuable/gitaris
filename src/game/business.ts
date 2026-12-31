@@ -2,9 +2,23 @@ import { catalog } from "./catalog";
 import type { State } from "./engine";
 
 export const baseCapacity = { warehouseCapacity: 30, displayCapacity: 8 };
+export type StaffRole = "receiving" | "quality" | "sales" | "finance";
+export interface Candidate {
+  id: string;
+  name: string;
+  roleKey: StaffRole;
+  degree: string;
+  school: string;
+  management: number;
+  role: string;
+  salary: number;
+  description: string;
+  experience?: number;
+}
 export const staff = [
   {
     id: "receiving",
+    roleKey: "receiving",
     name: "Rini",
     degree: "Manajemen Logistik",
     school: "Universitas Logistik dan Bisnis Internasional",
@@ -15,6 +29,7 @@ export const staff = [
   },
   {
     id: "quality",
+    roleKey: "quality",
     name: "Bima",
     degree: "Teknik Elektro",
     school: "Institut Teknologi Sepuluh Nopember",
@@ -26,6 +41,7 @@ export const staff = [
   },
   {
     id: "sales",
+    roleKey: "sales",
     name: "Tari",
     degree: "Manajemen",
     school: "Universitas Padjadjaran",
@@ -39,6 +55,7 @@ export const staff = [
 export const financeCandidates = [
   {
     id: "finance-nisa",
+    roleKey: "finance",
     name: "Nisa",
     role: "Staf keuangan",
     degree: "Akuntansi",
@@ -49,6 +66,7 @@ export const financeCandidates = [
   },
   {
     id: "finance-danu",
+    roleKey: "finance",
     name: "Danu",
     role: "Analis keuangan",
     degree: "Manajemen",
@@ -60,6 +78,7 @@ export const financeCandidates = [
   },
   {
     id: "finance-maya",
+    roleKey: "finance",
     name: "Maya",
     role: "Manajer keuangan",
     degree: "Akuntansi",
@@ -70,8 +89,60 @@ export const financeCandidates = [
       "Perencanaan kas, pengendalian biaya dan negosiasi kontrak pemasok.",
   },
 ] as const;
-export const candidates = [...staff, ...financeCandidates] as const;
-export type Candidate = (typeof candidates)[number];
+const moreNames: Record<StaffRole, string[]> = {
+  receiving: ["Adi", "Sari", "Fajar", "Putri", "Tegar", "Laras", "Dewi"],
+  quality: ["Arga", "Intan", "Rizky", "Mira", "Yoga", "Nanda", "Wulan"],
+  sales: ["Raka", "Alya", "Dimas", "Sinta", "Bagas", "Citra", "Reza"],
+  finance: ["Gita", "Adit", "Nabila", "Farhan", "Diana"],
+};
+const extraCandidates: Candidate[] = Object.entries(moreNames).flatMap(
+  ([key, names], roleIndex) => {
+    const role = key as StaffRole;
+    const base =
+      role === "finance"
+        ? financeCandidates[0]
+        : staff.find((p) => p.roleKey === role)!;
+    return names.map((name, i) => {
+      const management = 65 + ((i * 7 + roleIndex * 5) % 31);
+      return {
+        ...base,
+        id: `${role}-${name.toLowerCase()}`,
+        name,
+        roleKey: role,
+        management,
+        experience: 1 + Math.floor((management - 60) / 6),
+        salary:
+          Math.round(
+            (90000 +
+              management * 1000 +
+              (role === "quality" ? 25000 : role === "finance" ? 15000 : 0)) /
+              5000,
+          ) * 5000,
+      };
+    });
+  },
+);
+export const candidates: readonly Candidate[] = [
+  ...staff,
+  ...financeCandidates,
+  ...extraCandidates,
+];
+export const staffRoles: readonly StaffRole[] = [
+  "receiving",
+  "quality",
+  "sales",
+  "finance",
+];
+export function dailyCandidates(s: State): Candidate[] {
+  const day = Math.floor(s.minute / 1440);
+  return staffRoles.flatMap((role) => {
+    const pool = candidates.filter((p) => p.roleKey === role);
+    const offset = (day * 3) % pool.length;
+    return [...pool.slice(offset), ...pool.slice(0, offset)]
+      .filter((p) => !s.employees.some((e) => e.id === p.id))
+      .slice(0, 3);
+  });
+}
 export type SalaryTalk = { offer: number; quote: number; round: number };
 export type Employee = {
   id: Candidate["id"];
@@ -244,6 +315,16 @@ export function onDuty(s: State, id: Employee["id"]) {
     )
   );
 }
+export function scheduledRole(s: State, role: StaffRole) {
+  return candidates.find(
+    (p) =>
+      p.roleKey === role &&
+      s.employees.some((e) => e.id === p.id && e.scheduled),
+  );
+}
+export function onDutyRole(s: State, role: StaffRole) {
+  return candidates.some((p) => p.roleKey === role && onDuty(s, p.id));
+}
 
 // Old saves did not record a fixture. Displayed effects default to the table.
 export function displayLayout(s: State) {
@@ -263,9 +344,7 @@ export function displayLayout(s: State) {
 }
 
 export function scheduledFinance(s: State) {
-  return financeCandidates.find((p) =>
-    s.employees.some((e) => e.id === p.id && e.scheduled),
-  );
+  return scheduledRole(s, "finance");
 }
 export function activeFinance(s: State) {
   const p = scheduledFinance(s);

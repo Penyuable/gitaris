@@ -60,6 +60,7 @@ const customized = await command({
   logo: "data:image/png;base64," + png.toString("base64"),
   color: "#aa7866",
   style: "modern",
+  sky: "night",
 });
 assert.equal(customized.status, 200);
 state = customized.state;
@@ -114,6 +115,7 @@ const reload = await fetch(`${base}/api/game`, {
 assert.deepEqual(reload.state, state);
 assert.equal(reload.state.appearance.name, "Rumah Nada");
 assert.equal(reload.state.appearance.style, "modern");
+assert.equal(reload.state.appearance.sky, "night");
 assert.equal(reload.state.appearance.color, "#aa7866");
 assert.deepEqual(reload.state.appearance.ownedDecorations, ["vinyl"]);
 assert.ok(reload.state.appearance.logo.startsWith("data:image/webp;base64,"));
@@ -126,6 +128,7 @@ const cleared = await command({
 });
 assert.equal(cleared.status, 200);
 assert.equal(cleared.state.appearance.logo, undefined);
+assert.equal(cleared.state.appearance.sky, "night");
 const reopen = await command({ type: "openStore" });
 assert.equal(reopen.state.minute, 1920);
 assert.equal(reopen.state.open, true);

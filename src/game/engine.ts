@@ -7,14 +7,15 @@ import {
   equipment,
   expansions,
   candidates,
+  dailyCandidates,
+  scheduledRole,
+  onDutyRole,
   activeFinance,
-  scheduledFinance,
   stockCost,
   wage,
   salaryResponse,
   type SalaryTalk,
   hiringLevel,
-  onDuty,
   premises,
   type Employee,
 } from "./business";
@@ -25,6 +26,7 @@ import {
   decorations,
   type Appearance,
 } from "./customization";
+import { validateSkyMode } from "./night";
 export const BALANCE = {
   startingCash: 25000000,
   daySeconds: 1200,
@@ -293,6 +295,7 @@ function endDay(s: State) {
   s.visitors = 0;
   s.minute = (day + 1) * 1440 + BALANCE.morningMinute;
   s.nextCustomer = s.minute + 10;
+  s.salaryTalks = {};
   deliverOrders(s);
   note(
     s,
@@ -332,11 +335,11 @@ export function advance(s: State, minutes: number) {
     return;
   }
   deliverOrders(s);
-  if (onDuty(s, "receiving")) {
+  if (onDutyRole(s, "receiving")) {
     const order = s.orders.find((o) => o.status === "Tiba");
     if (order) receive(s, order);
   }
-  if (onDuty(s, "quality")) {
+  if (onDutyRole(s, "quality")) {
     const item = s.inventory.find((i) => i.location === "QC" && !i.checked);
     if (item) inspect(s, item);
   }
@@ -399,7 +402,7 @@ export function advance(s: State, minutes: number) {
         : "Pelanggan baru sedang melihat koleksimu.",
     );
   }
-  if (onDuty(s, "sales")) {
+  if (onDutyRole(s, "sales")) {
     for (const c of s.customers) {
       if (c.seller || c.state !== "Browse") continue;
       const i =
@@ -430,12 +433,16 @@ export function applyCommand(previous: State, command: Command): State {
       endDay(s);
       break;
     case "customize": {
+      const sky =
+        command.sky === undefined
+          ? s.appearance.sky
+          : validateSkyMode(command.sky);
       const changes = validateAppearance(
         command.name,
         command.color,
         command.style,
       );
-      s.appearance = { ...s.appearance, ...changes };
+      s.appearance = { ...s.appearance, ...changes, sky };
       if (command.logo === null) delete s.appearance.logo;
       else if (command.logo !== undefined) {
         if (
@@ -739,8 +746,16 @@ export function applyCommand(previous: State, command: Command): State {
         throw Error("Rekrutmen dibuka pada level 10.");
       const person = candidates.find((p) => p.id === command.id);
       if (!person) throw Error("Karyawan tidak ditemukan.");
-      const manager = scheduledFinance(s);
+      const manager = scheduledRole(s, person.roleKey);
       let employee = s.employees.find((e) => e.id === person.id);
+      if (
+        command.type !== "schedule" &&
+        !employee &&
+        !dailyCandidates(s).some((p) => p.id === person.id)
+      )
+        throw Error(
+          "Kandidat ini tidak tersedia hari ini. Periksa daftar rekrutmen terbaru.",
+        );
       const talks = (s.salaryTalks ??= {});
       if (command.type === "bidSalary") {
         if (employee) throw Error("Karyawan sudah direkrut.");
@@ -764,16 +779,11 @@ export function applyCommand(previous: State, command: Command): State {
           throw Error("Jadwal tidak valid.");
         employee.scheduled = command.active;
       }
-      if (
-        employee.scheduled &&
-        person.id.startsWith("finance-") &&
-        manager &&
-        manager.id !== person.id
-      )
+      if (employee.scheduled && manager && manager.id !== person.id)
         throw Error(
           "Liburkan " +
             manager.name +
-            " sebelum menjadwalkan staf keuangan lain.",
+            " sebelum menjadwalkan petugas lain pada posisi yang sama.",
         );
       if (
         employee.scheduled &&

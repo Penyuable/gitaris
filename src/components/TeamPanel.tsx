@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useGame } from "@/stores/game";
 import { level, money } from "@/game/engine";
 import {
-  staff,
-  financeCandidates,
+  candidates,
+  dailyCandidates,
+  scheduledRole,
   hiringLevel,
-  scheduledFinance,
   onDuty,
   discountRate,
   payroll,
@@ -23,16 +23,16 @@ function CandidateCard({ person }: { person: Candidate }) {
   const talk = game.salaryTalks?.[person.id];
   const quote = employee ? wage(employee) : (talk?.quote ?? person.salary);
   const locked = level(game) < hiringLevel;
-  const manager = scheduledFinance(game);
-  const finance = person.id.startsWith("finance-");
-  const other = finance && manager && manager.id !== person.id ? manager : null;
+  const manager = scheduledRole(game, person.roleKey);
+  const finance = person.roleKey === "finance";
+  const other = manager && manager.id !== person.id ? manager : null;
   const paid = employee?.paidDay === Math.floor(game.minute / 1440);
   const low = !employee?.scheduled && !paid && game.cash < quote;
   const accepted = talk && talk.offer === talk.quote;
   const negotiating =
     !employee && !locked && !accepted && (talk?.round ?? 0) < 3;
   return (
-    <article className={styles.card}>
+    <article className={styles.card} data-candidate={person.id}>
       <header>
         <div>
           <h3>{person.name}</h3>
@@ -65,6 +65,12 @@ function CandidateCard({ person }: { person: Candidate }) {
         <b>{person.management}/100</b>
       </div>
       <p>{person.description}</p>
+      <small>
+        Pengalaman {person.experience ?? 3} tahun ·{" "}
+        {employee
+          ? "Anggota tim tetap"
+          : `Pelamar hari ${Math.floor(game.minute / 1440) + 1}`}
+      </small>
       {finance && (
         <strong className={styles.benefit}>
           Diskon pembelian stok {discountRate(person.management)}% saat bertugas
@@ -120,7 +126,9 @@ function CandidateCard({ person }: { person: Candidate }) {
           {Number(offer) > quote && <small>Maksimal {money(quote)}.</small>}
         </form>
       )}
-      {other && <p>Liburkan {other.name} untuk mengganti petugas keuangan.</p>}
+      {other && (
+        <p>Liburkan {other.name} untuk mengganti petugas pada posisi ini.</p>
+      )}
       <button
         className={employee?.scheduled ? "outline-button" : "primary"}
         disabled={busy || locked || !!other || low}
@@ -153,8 +161,17 @@ function CandidateCard({ person }: { person: Candidate }) {
 
 export default function TeamPanel() {
   const { game, setPanel } = useGame();
-  const [finance, setFinance] = useState(true);
+  const [tab, setTab] = useState<"finance" | "operations" | "mine">("finance");
   if (!game) return null;
+  const day = Math.floor(game.minute / 1440) + 1;
+  const finance = tab === "finance";
+  const belongs = (p: Candidate) =>
+    tab === "mine" ||
+    (finance ? p.roleKey === "finance" : p.roleKey !== "finance");
+  const team = candidates.filter(
+    (p) => belongs(p) && game.employees.some((e) => e.id === p.id),
+  );
+  const available = dailyCandidates(game).filter(belongs);
   return (
     <div className={styles.team}>
       <div className={styles.summary}>
@@ -162,17 +179,31 @@ export default function TeamPanel() {
         <span>Gaji {money(payroll(game))}/hari</span>
       </div>
       <nav>
-        {["Keuangan", "Operasional"].map((label, i) => (
+        {(
+          [
+            ["finance", "Keuangan"],
+            ["operations", "Operasional"],
+            ["mine", "Tim saya"],
+          ] as const
+        ).map(([value, label]) => (
           <button
             key={label}
-            className={finance === (i === 0) ? "primary" : "outline-button"}
-            aria-pressed={finance === (i === 0)}
-            onClick={() => setFinance(i === 0)}
+            className={tab === value ? "primary" : "outline-button"}
+            aria-pressed={tab === value}
+            onClick={() => setTab(value)}
           >
             {label}
           </button>
         ))}
       </nav>
+      <div className={styles.rotation}>
+        <strong>Rekrutmen hari {day}</strong>
+        <span>32 profil pelamar · hingga 12 kandidat per hari</span>
+        <p>
+          Daftar pelamar berganti setiap hari game. Karyawan yang sudah direkrut
+          tetap menjadi anggota tim dan tidak ikut berganti.
+        </p>
+      </div>
       <p>
         {level(game) < hiringLevel
           ? "Rekrutmen dan negosiasi terbuka di level 10. "
@@ -180,15 +211,37 @@ export default function TeamPanel() {
         Gaji dibayar sekali per hari saat mulai bertugas. Libur menghentikan
         gaji berikutnya.
       </p>
-      {finance && (
+      {tab !== "mine" && (
         <small>
-          Satu petugas keuangan per shift. Diskon berlaku untuk pesanan baru, di
-          luar ongkir.
+          Satu petugas aktif per posisi.{" "}
+          {finance
+            ? "Diskon berlaku untuk pesanan baru, di luar ongkir."
+            : "Liburkan petugas lama sebelum mengaktifkan penggantinya."}
         </small>
       )}
-      {(finance ? financeCandidates : staff).map((p) => (
+      {team.length > 0 && <h3>Tim tetap</h3>}
+      {team.map((p) => (
         <CandidateCard key={p.id} person={p} />
       ))}
+      {tab === "mine" && !team.length && (
+        <p>
+          Belum ada karyawan. Lihat tab Operasional atau Keuangan untuk
+          membandingkan pelamar hari ini.
+        </p>
+      )}
+      {tab !== "mine" && (
+        <>
+          <h3>Pelamar hari ini</h3>
+          {!available.length && (
+            <p>
+              Semua pelamar pada posisi ini sudah direkrut. Cek kembali besok.
+            </p>
+          )}
+          {available.map((p) => (
+            <CandidateCard key={`${day}:${p.id}`} person={p} />
+          ))}
+        </>
+      )}
       <button className="outline-button" onClick={() => setPanel("upgrades")}>
         Kembali ke Upgrade
       </button>

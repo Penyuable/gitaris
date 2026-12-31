@@ -1,3 +1,4 @@
+import type { SkyMode } from "./night";
 export const storeStyles = [
   {
     id: "cozy",
@@ -93,6 +94,7 @@ export const decorations = [
 ] as const;
 export const maxLogoBytes = 2 * 1024 * 1024;
 export interface Appearance {
+  sky: SkyMode;
   logo?: string;
   name: string;
   color: string;
@@ -101,6 +103,7 @@ export interface Appearance {
   placedDecorations: string[];
 }
 export const defaultAppearance = (): Appearance => ({
+  sky: "auto",
   name: "Senar Music Store",
   color: accentColors[0],
   style: "cozy",

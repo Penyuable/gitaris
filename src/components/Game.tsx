@@ -38,6 +38,7 @@ import UpgradePanel from "./UpgradePanel";
 import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
 import { pedalType } from "@/game/instruments";
+import { isNight } from "@/game/night";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
 const Scene = dynamic(() => import("./StoreScene"), {
   ssr: false,
@@ -205,7 +206,9 @@ export default function Game() {
       </main>
     );
   return (
-    <main className="game-shell">
+    <main
+      className={`game-shell${isNight(game.appearance.sky ?? "auto", game.minute) ? " is-night" : ""}`}
+    >
       {/* Keep projected labels inside the clipped world layer. */}
       <div
         className="game-world"

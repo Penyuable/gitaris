@@ -38,6 +38,8 @@ import {
 } from "./StoreLighting";
 import { Bloom, StudioReflections, FloorReflection } from "./StoreEffects";
 import { graphicsProfile } from "@/game/store-lighting";
+import { isNight } from "@/game/night";
+import NightSky from "./NightSky";
 import {
   routes,
   visitorRoutes,
@@ -770,12 +772,8 @@ function Room({
           <Person
             key={p.id}
             employee
-            route={
-              p.id === "receiving" || p.id === "quality" || p.id === "sales"
-                ? routes[p.id]
-                : routes.finance
-            }
-            color={p.id.startsWith("finance-") ? "#455978" : appearance.color}
+            route={routes[p.roleKey]}
+            color={p.roleKey === "finance" ? "#455978" : appearance.color}
           />
         ))}
       {Array.from({ length: stages }, (_, stage) => {
@@ -918,6 +916,9 @@ function Framing({
   return null;
 }
 export default function StoreScene() {
+  const night = useGame((s) =>
+    Boolean(s.game && isNight(s.game.appearance.sky ?? "auto", s.game.minute)),
+  );
   const customers = useGame((s) => s.game?.customers);
   const labels = useMemo<Labels>(() => new Map(), []);
   const [near, setNear] = useState<ReturnType<typeof stationAt>>("customers");
@@ -969,13 +970,29 @@ export default function StoreScene() {
           <Bloom resolution={profile.bloomSize} fps={profile.bloomFPS} />
         )}
         <Framing mobile={mobile} extra={extra} front={front} />
-        <color attach="background" args={["#e9e6dc"]} />
-        <fog attach="fog" args={["#e9e6dc", 35, 65]} />
-        <ambientLight intensity={profile.lamps ? 0.52 : 0.72} />
-        <hemisphereLight args={["#fff1d5", "#a0a58d", 1.42]} />
+        <color attach="background" args={[night ? "#091326" : "#e9e6dc"]} />
+        <fog attach="fog" args={[night ? "#091326" : "#e9e6dc", 35, 65]} />
+        <NightSky active={night} compact={mobile} />
+        <ambientLight intensity={night ? 0.38 : profile.lamps ? 0.52 : 0.72} />
+        <hemisphereLight
+          args={[
+            night ? "#9faed6" : "#fff1d5",
+            night ? "#434c63" : "#a0a58d",
+            night ? 0.8 : 1.42,
+          ]}
+        />
+        {night && !profile.lamps && (
+          <pointLight
+            position={[0, 4, 0]}
+            color="#ffd59b"
+            intensity={18}
+            distance={22 + extra + front}
+          />
+        )}
         <directionalLight
           position={[-8, 24, 14]}
-          intensity={2.65}
+          intensity={night ? 0.9 : 2.65}
+          color={night ? "#a5bbee" : "#ffffff"}
           castShadow={profile.dynamic}
           shadow-mapSize={[profile.mapSize, profile.mapSize]}
           shadow-normalBias={0.025}

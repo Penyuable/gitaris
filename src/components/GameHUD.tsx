@@ -13,6 +13,7 @@ import {
   Star,
   Users,
   Sun,
+  Moon,
   Pause,
   Save,
   Maximize2,
@@ -30,6 +31,7 @@ import { useGame, type Panel } from "@/stores/game";
 import { useMobile } from "./useMobile";
 import { level, money } from "@/game/engine";
 import { defaultAppearance } from "@/game/customization";
+import { isNight } from "@/game/night";
 
 export const gameShortcuts: {
   id: Panel;
@@ -250,7 +252,11 @@ export default function GameHUD() {
       </div>
       <div className="hud-top-right">
         <div className="hud-clock game-glass">
-          <Sun size={24} />
+          {isNight(appearance.sky ?? "auto", game.minute) ? (
+            <Moon size={24} />
+          ) : (
+            <Sun size={24} />
+          )}
           <div>
             <span>
               HARI {day} ·{" "}

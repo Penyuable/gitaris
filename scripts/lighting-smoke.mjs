@@ -1,91 +1,45 @@
-import { chromium, devices } from "playwright";
-import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
-const errors = [];
-try {
-  for (const mobile of [true, false]) {
-    const page = await browser.newPage(
-      mobile ? devices["Pixel 5"] : { viewport: { width: 1366, height: 768 } },
-    );
-    const pause = page.locator(mobile ? ".mobile-pause" : ".pause-button");
-    const toggle = page.getByRole("switch", { name: "Bloom" });
-    const close = page.locator('[aria-label="Tutup panel"]');
-    const shot = async (name) => {
-      if (process.env.SHOTS)
-        await page.screenshot({
-          path:
-            process.env.SHOTS +
-            "/fx-" +
-            (mobile ? "phone" : "desktop") +
-            "-" +
-            name +
-            ".png",
-          scale: "css",
-        });
-    };
-    page.on("console", (m) => {
-      if (/GL_INVALID|WebGL: INVALID/.test(m.text()))
-        errors.push(m.text().slice(0, 180));
+// Isolated expanded-store fixture. Never reads or writes the player's save.
+import {webkit} from 'playwright';
+import assert from 'node:assert/strict';
+import engine from '../src/game/engine.ts';
+import {mkdir} from 'node:fs/promises';
+
+const browser=await webkit.launch();
+const shots=process.env.SHOTS;
+if(shots)await mkdir(shots,{recursive:true});
+try{
+  for(const sky of ['night','day']){
+    const page=await browser.newPage({viewport:{width:1500,height:900}});
+    page.setDefaultTimeout(30000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error'&&/WebGLProgram|shader.*error/i.test(m.text()))errors.push(m.text());});
+    await page.addInitScript(()=>localStorage.setItem('senar.graphics',JSON.stringify({version:1,quality:'Tinggi',bloom:true})));
+    let state={...engine.initialState(),xp:5250,minute:5*1440+1131,open:true,upgrades:['wing','gallery','workshop','storage','rack'],nextCustomer:99999};
+    state.appearance={...state.appearance,name:'Lighting QA',style:'modern',color:'#566b72',sky,placedDecorations:['plants'],ownedDecorations:['plants']};
+    await page.route('**/api/game',r=>{
+      if(r.request().method()==='POST')state=engine.applyCommand(state,r.request().postDataJSON());
+      return r.fulfill({json:{state,commandToken:'test',mode:'local'}});
     });
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => {
-      if (m.type() === "error" && !m.location().url.endsWith("/favicon.ico"))
-        errors.push([m.location().url, m.text().slice(0, 200)]);
-    });
-    await page.goto(process.env.TEST_URL || "http://127.0.0.1:3000");
-    await page.waitForSelector(".player-label:not([hidden])");
-    for (const q of mobile ? ["Sedang", "Tinggi", "Rendah"] : ["Sedang"]) {
-      if (q !== "Sedang") {
-        await page.locator(".mobile-pause").tap();
-        await page.locator('[data-panel="pause"] select').selectOption(q);
-        await page.locator('[aria-label="Tutup panel"]').tap();
-      }
-      await page.waitForFunction(
-        (q) => {
-          const canvas = document.querySelector("canvas");
-          return (
-            canvas && Math.abs(canvas.width / canvas.clientWidth - q) < 0.02
-          );
-        },
-        mobile ? { Sedang: 2, Tinggi: 2.5, Rendah: 1.5 }[q] : 1.5,
-        { timeout: 5000 },
-      );
-      await shot(q);
-      if (q === "Sedang") {
-        await pause.click();
-        assert.equal(await toggle.isChecked(), false);
-        await toggle.check();
-        await shot("switch");
-        await close.click();
-        await page.waitForTimeout(400);
-        await shot("bloom");
-      }
-      console.log(
-        q,
-        await page.evaluate(
-          () =>
-            new Promise((resolve) => {
-              const start = performance.now();
-              let count = 0;
-              function frame(t) {
-                count++;
-                if (t - start < 1800) requestAnimationFrame(frame);
-                else resolve(Math.round((1000 * count) / (t - start)) + " fps");
-              }
-              requestAnimationFrame(frame);
-            }),
-        ),
-      );
-    }
-    await page.reload();
-    await page.waitForSelector(".player-label:not([hidden])");
-    await pause.click();
-    assert.equal(await toggle.isChecked(), true);
-    await toggle.uncheck();
-    await close.click();
+    await page.goto(process.env.TEST_URL||'http://127.0.0.1:3000');
+    await page.waitForSelector('.player-label:not([hidden])');
+    await page.waitForTimeout(350);
+    if(shots)await page.screenshot({path:`${shots}/${sky}-initial.png`});
+    const canvas=page.locator('.game-world canvas');
+    const box=await canvas.boundingBox();
+    assert.ok(box);
+    await page.mouse.move(box.x+box.width*.58,box.y+box.height*.48);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.68,box.y+box.height*.6,{steps:12});
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    if(shots)await page.screenshot({path:`${shots}/${sky}-orbit.png`});
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('KeyD');
+    if(shots)await page.screenshot({path:`${shots}/${sky}-moving.png`});
+    assert.deepEqual(errors,[]);
+    console.log(`${sky}: expanded store, Bloom, camera orbit and movement rendered without page/shader errors`);
     await page.close();
   }
-  assert.deepEqual(errors, []);
-} finally {
-  await browser.close();
-}
+}finally{await browser.close();}

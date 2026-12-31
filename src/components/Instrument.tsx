@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import * as T from "three";
+import { TessellateModifier } from "three/examples/jsm/modifiers/TessellateModifier.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Product } from "@/game/catalog";
@@ -71,6 +72,8 @@ export function buildInstrument(p: Product) {
   }
   if (p.category === "Gitar") {
     const type = style(p),
+      strat = type === "Strat",
+      burst = strat && p.model === "Coast 60",
       tele = type === "Tele",
       folk = type === "Folk",
       bass = type === "Bass",
@@ -90,20 +93,46 @@ export function buildInstrument(p: Product) {
     for (const [a, b, c, d, e, f] of contours[type])
       shape.bezierCurveTo(a, -b, c, -d, e, -f);
     const depth = folk ? 24 : type === "SG" ? 8 : type === "Hollow" ? 15 : 11;
-    const body = new T.ExtrudeGeometry(shape, {
+    const shell = new T.ExtrudeGeometry(shape, {
       depth: depth - 3,
       curveSegments: 14,
       bevelThickness: 1.5,
       bevelSize: type === "SG" ? 1.7 : 1,
       bevelSegments: 4,
     });
+    // The stock extrusion only has vertices along the outline. Add interior
+    // vertices so the same finish appears in WebGL and the catalog renderer.
+    const body = burst ? new TessellateModifier(4, 10).modify(shell) : shell;
     part(body, p.color, 0, 0, 1.5 - depth);
     // Colour the actual bevel. A scaled duplicate would overhang concave cutaways.
     const { position: vertices, color: paint } = body.attributes;
     const edge = new T.Color(ivory),
       base = new T.Color(p.color),
       sideColor = base.clone().multiplyScalar(0.63);
+    const outline = burst ? shape.getPoints(14) : null;
+    const rim = new T.Color("#140d10"),
+      red = new T.Color("#682014"),
+      amber = new T.Color("#be601d"),
+      finish = new T.Color();
     for (let i = 0; i < vertices.count; i++) {
+      if (outline) {
+        const x = vertices.getX(i),
+          y = vertices.getY(i);
+        let distanceSq = 32 * 32;
+        for (const point of outline)
+          distanceSq = Math.min(
+            distanceSq,
+            (point.x - x) ** 2 + (point.y - y) ** 2,
+          );
+        const d = Math.sqrt(distanceSq);
+        finish
+          .copy(rim)
+          .lerp(red, T.MathUtils.smoothstep(d, 2, 12))
+          .lerp(amber, T.MathUtils.smoothstep(d, 10, 26))
+          .multiplyScalar(1 + 0.045 * Math.sin(2.2 * x + Math.sin(y * 0.06)));
+        paint.setXYZ(i, finish.r, finish.g, finish.b);
+        continue;
+      }
       const z = vertices.getZ(i);
       const shade =
         bound && z > -1.4 && z < -0.035 ? edge : z < -1.4 ? sideColor : base;
@@ -128,7 +157,36 @@ export function buildInstrument(p: Product) {
         z,
       );
     }
-    if (type === "Strat" || type === "Double" || bass) {
+    if (strat) {
+      curvedPlate(
+        [
+          [-6, 34],
+          [-20, 27, -8, 41, -13, 58],
+          [-19, 73, -22, 88, -10, 87],
+          [-10, 83],
+          [11, 83],
+          [11, 87],
+          [21, 86, 29, 100, 34, 97],
+          [39, 90, 25, 73, 25, 62],
+          [24, 51, 35, 42, 31, 31],
+          [30, 27, 28, 27, 28, 31],
+          [26, 45, 13, 45, 6, 40],
+        ],
+        "#f5f0db",
+      );
+      for (const [x, y] of [
+        [-11, 36],
+        [-16, 73],
+        [-12, 85],
+        [10, 43],
+        [29, 32],
+        [27, 46],
+        [28, 78],
+        [33, 95],
+      ])
+        disc(x, y, 0.82, 0.59, 0.24, "#898579");
+    }
+    if (type === "Double" || bass) {
       curvedPlate(
         [
           [-5, 34],
@@ -363,6 +421,22 @@ export function buildInstrument(p: Product) {
         7.8,
       );
       disc(0, -84, 1.86, 1.45, 0.2, "#624328");
+    } else if (strat) {
+      curvedPlate(
+        [
+          [-nut, -80],
+          [-5, -83, -11, -83, -10, -88],
+          [-1, -120],
+          [2, -131, 17, -129, 16, -119],
+          [16, -115, 8, -116, 10, -108],
+          [11, -101, 16, -96, 14, -90],
+          [9, -90, 6, -86, nut, -80],
+        ],
+        "#e1b880",
+        -6,
+        7.8,
+      );
+      disc(0, -83, 1.9, 1.25, 0.28, "#765131");
     } else {
       const head = superstrat
         ? [
@@ -425,12 +499,20 @@ export function buildInstrument(p: Product) {
       const side = inline || i < 3 ? -1 : 1,
         t = i / (count - 1),
         u = t - 0.5;
-      const y = tele
-        ? -90 - t * 31
-        : inline
-          ? -87 - t * 28
-          : -89 - (i < 3 ? i : 5 - i) * 10;
-      const x = tele ? -4.5 + t * 9 : inline ? -3 - t * 5 : side * 5.7;
+      const y = strat
+        ? -89 - t * 30
+        : tele
+          ? -90 - t * 31
+          : inline
+            ? -87 - t * 28
+            : -89 - (i < 3 ? i : 5 - i) * 10;
+      const x = strat
+        ? -6 + t * 9
+        : tele
+          ? -4.5 + t * 9
+          : inline
+            ? -3 - t * 5
+            : side * 5.7;
       const neck = u * (nut * 2 - 2),
         bridge = u * (count === 7 ? 15 : 13);
       const radius = bass ? 0.24 : 0.14 - 0.055 * t;
@@ -459,6 +541,28 @@ export function buildInstrument(p: Product) {
       box(bridge, 88, 5.1, 1.45, 3, 1, chrome, 0.3);
     }
     for (const y of pickups(p)) {
+      if (strat) {
+        const dual = burst && y > 70;
+        const angle = !dual && y > 70 ? -0.19 : 0;
+        if (dual) box(0, y, 1.4, 19.4, 10, 1.6, black, 0.8);
+        for (const offset of dual ? [-2.2, 2.2] : [0]) {
+          box(0, y + offset, 2.6, 18.2, 4.3, 3.6, "#f0e5bb", 1.7, angle);
+          for (let i = 0; i < 6; i++) {
+            const x = (i - 2.5) * 2.5;
+            disc(
+              x,
+              y + offset - x * Math.tan(angle),
+              4.43,
+              0.61,
+              0.23,
+              "#726c5c",
+            );
+          }
+        }
+        for (const x of [-10.5, 10.5])
+          disc(x, y - x * Math.tan(angle), 0.88, 0.63, 0.32, "#888379");
+        continue;
+      }
       if (tele && y < 70) {
         box(0, y, 2, 16, 3.8, 4, chrome, 1.85);
         for (const x of [-9, 9]) disc(x, y, 0.85, 0.6, 0.3, "#777978");
@@ -523,14 +627,30 @@ export function buildInstrument(p: Product) {
     if (folk) box(0, 88, 5, 17, 1, 1, ivory);
     if (["LP", "Hollow", "SG"].includes(type))
       box(0, 98, 1.8, 21, 3.5, 3.6, chrome, 1);
-    if (type === "Strat") {
-      box(-16, 98, 1, 6, 14, 2, chrome, 1.5, -0.48);
-      disc(-16, 98, 2, 2, 1, black);
-      box(19, 69, 1.2, 1, 11, 1, black, 0, 0.54);
-      box(20, 71, 2.5, 2.4, 3.2, 2, ivory, 0.6);
+    if (strat) {
+      box(0, 88, 0.85, 21, 11, 1.7, chrome, 0.8);
+      for (let i = 0; i < 6; i++) {
+        const x = (i - 2.5) * 2.6;
+        box(x, 91, 2, 1.9, 3.6, 1.3, "#929694", 0.4);
+        disc(x, 92, 2.72, 0.48, 0.2, "#555656");
+      }
+      part(
+        new T.SphereGeometry(1, 24, 12).scale(10, 4.5, 1.5),
+        chrome,
+        23,
+        102,
+        0,
+        -0.62,
+      );
+      disc(23, 102, 1.49, 2.25, 0.42, "#8a8885");
+      disc(23, 102, 1.75, 1.33, 0.25, black);
+      box(24, 75, 0.92, 0.75, 12, 0.4, "#655d50", 0, 0.64);
+      box(23, 73, 2.5, 2.3, 3.6, 3.2, ivory, 0.8, 0.64);
+      wire(9, 89, 4, 18, 72, 6, 0.53, chrome);
+      wire(18, 72, 6, 18, 61, 6, 0.95, "#e9dbac");
     }
-    if (type === "Strat" || type === "Jazz") {
-      const start = type === "Jazz" ? 106 : 88;
+    if (type === "Jazz") {
+      const start = 106;
       wire(8, start, 3, 18, start - 13, 6, 0.6, chrome);
       wire(18, start - 13, 6, 20, start - 20, 6, 1.1, ivory);
     }
@@ -550,21 +670,27 @@ export function buildInstrument(p: Product) {
               [14, 102],
               [23, 108],
             ]
-          : type === "Strat" || bass
+          : strat
             ? [
-                [16, 78],
-                [22, 87],
-                [27, 96],
+                [17, 78],
+                [23, 85],
+                [30, 92],
               ]
-            : tele
+            : bass
               ? [
-                  [23, 86],
-                  [23, 100],
+                  [16, 78],
+                  [22, 87],
+                  [27, 96],
                 ]
-              : [
-                  [22, 77],
-                  [26, 91],
-                ];
+              : tele
+                ? [
+                    [23, 86],
+                    [23, 100],
+                  ]
+                : [
+                    [22, 77],
+                    [26, 91],
+                  ];
     for (const [x, y] of knobs) {
       const c = tele
         ? chrome

@@ -38,7 +38,7 @@ import UpgradePanel from "./UpgradePanel";
 import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
 import { pedalType } from "@/game/instruments";
-import { isNight } from "@/game/night";
+import { isNight, skyWeights } from "@/game/night";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
 const Scene = dynamic(() => import("./StoreScene"), {
   ssr: false,
@@ -205,9 +205,11 @@ export default function Game() {
         )}
       </main>
     );
+  const skyMode = game.appearance.sky ?? "auto";
+  const sky = skyWeights(skyMode, game.minute);
   return (
     <main
-      className={`game-shell${isNight(game.appearance.sky ?? "auto", game.minute) ? " is-night" : ""}`}
+      className={`game-shell${isNight(skyMode, game.minute) ? " is-night" : ""}${sky.sunset > 0.45 ? " is-sunset" : ""}`}
     >
       {/* Keep projected labels inside the clipped world layer. */}
       <div

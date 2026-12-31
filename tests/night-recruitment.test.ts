@@ -15,7 +15,7 @@ import {
   activeFinance,
   wage,
 } from "../src/game/business";
-import { isNight, starField } from "../src/game/night";
+import { isNight, starField, skyWeights } from "../src/game/night";
 
 const shop = (): State => ({ ...initialState(), xp: 1350 });
 test("32 stable candidate profiles offer up to three applicants per role each day", () => {
@@ -173,6 +173,26 @@ test("automatic and manual night modes respect clock boundaries and persist with
   const legacy = structuredClone(s);
   Reflect.deleteProperty(legacy.appearance, "sky");
   assert.equal(migrateState(legacy).appearance.sky, "auto");
+});
+test("automatic sky blends through an orange sunset and dawn instead of snapping", () => {
+  assert.deepEqual(skyWeights("day", 1080), { day: 1, sunset: 0, night: 0 });
+  assert.deepEqual(skyWeights("night", 480), { day: 0, sunset: 0, night: 1 });
+  const dusk = skyWeights("auto", 1072);
+  assert.equal(dusk.day, 0);
+  assert.ok(dusk.sunset > 0.99);
+  assert.ok(dusk.night < 0.01);
+  const pink = skyWeights("auto", 1005);
+  assert.ok(pink.day > 0.5 && pink.sunset > 0.2 && pink.sunset < 0.5);
+  const late = skyWeights("auto", 1110);
+  assert.ok(late.sunset > 0.4 && late.night > 0.2);
+  assert.equal(skyWeights("auto", 1200).night, 1);
+  const dawn = skyWeights("auto", 345);
+  assert.ok(dawn.sunset > 0.99);
+  for (const minute of [0, 285, 360, 480, 990, 1050, 1080, 1155, 1439])
+    for (const w of [skyWeights("auto", minute)]) {
+      assert.ok(Math.abs(w.day + w.sunset + w.night - 1) < 1e-9);
+      assert.ok(w.day >= 0 && w.sunset >= 0 && w.night >= 0);
+    }
 });
 test("star field is deterministic, bounded and stored in compact batched buffers", () => {
   const stars = starField(6000);

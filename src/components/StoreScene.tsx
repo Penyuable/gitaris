@@ -39,7 +39,7 @@ import {
 } from "./StoreLighting";
 import { Bloom, StudioReflections, FloorReflection } from "./StoreEffects";
 import { graphicsProfile } from "@/game/store-lighting";
-import { isNight } from "@/game/night";
+import { skyWeights, type SkyWeights } from "@/game/night";
 import NightSky from "./NightSky";
 import {
   routes,
@@ -898,6 +898,117 @@ function Room({
     </group>
   );
 }
+const SKY_DAY = {
+  top: new THREE.Color("#c8dcec"),
+  mid: new THREE.Color("#f5efe1"),
+  bottom: new THREE.Color("#e9e6dc"),
+  glow: new THREE.Color("#fff5d8"),
+  hemiSky: new THREE.Color("#fff1d5"),
+  hemiGround: new THREE.Color("#a0a58d"),
+  sun: new THREE.Color("#ffffff"),
+  glowPower: 0.1,
+  hemiPower: 1.42,
+  sunPower: 2.65,
+};
+const SKY_SUNSET = {
+  top: new THREE.Color("#3c3768"),
+  mid: new THREE.Color("#ff9a55"),
+  bottom: new THREE.Color("#f1c172"),
+  glow: new THREE.Color("#ffb057"),
+  hemiSky: new THREE.Color("#ffc08a"),
+  hemiGround: new THREE.Color("#8d5a43"),
+  sun: new THREE.Color("#ff9d5c"),
+  glowPower: 0.62,
+  hemiPower: 1.1,
+  sunPower: 1.8,
+};
+const SKY_NIGHT = {
+  top: new THREE.Color("#040915"),
+  mid: new THREE.Color("#0a1730"),
+  bottom: new THREE.Color("#081225"),
+  glow: new THREE.Color("#34507f"),
+  hemiSky: new THREE.Color("#9faed6"),
+  hemiGround: new THREE.Color("#434c63"),
+  sun: new THREE.Color("#a5bbee"),
+  glowPower: 0.05,
+  hemiPower: 0.8,
+  sunPower: 0.9,
+};
+function skyLook(w: SkyWeights) {
+  const mix = (pick: (p: typeof SKY_DAY) => THREE.Color) => {
+    const d = pick(SKY_DAY),
+      s = pick(SKY_SUNSET),
+      n = pick(SKY_NIGHT);
+    return new THREE.Color(
+      d.r * w.day + s.r * w.sunset + n.r * w.night,
+      d.g * w.day + s.g * w.sunset + n.g * w.night,
+      d.b * w.day + s.b * w.sunset + n.b * w.night,
+    );
+  };
+  const scalar = (pick: (p: typeof SKY_DAY) => number) =>
+    pick(SKY_DAY) * w.day +
+    pick(SKY_SUNSET) * w.sunset +
+    pick(SKY_NIGHT) * w.night;
+  return {
+    top: mix((p) => p.top),
+    mid: mix((p) => p.mid),
+    bottom: mix((p) => p.bottom),
+    glow: mix((p) => p.glow),
+    hemiSky: mix((p) => p.hemiSky),
+    hemiGround: mix((p) => p.hemiGround),
+    sun: mix((p) => p.sun),
+    glowPower: scalar((p) => p.glowPower),
+    hemiPower: scalar((p) => p.hemiPower),
+    sunPower: scalar((p) => p.sunPower),
+  };
+}
+// A screen-space gradient dome behind the diorama gives dusk its warm horizon
+// without adding geometry or lights to the shop scene.
+function SkyBackdrop({ look }: { look: ReturnType<typeof skyLook> }) {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          topColor: { value: new THREE.Color() },
+          midColor: { value: new THREE.Color() },
+          bottomColor: { value: new THREE.Color() },
+          glowColor: { value: new THREE.Color() },
+          glowPower: { value: 0 },
+        },
+        vertexShader: `varying vec2 vUv;
+    void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}`,
+        fragmentShader: `uniform vec3 topColor;uniform vec3 midColor;uniform vec3 bottomColor;uniform vec3 glowColor;uniform float glowPower;varying vec2 vUv;
+    void main(){
+      float h=vUv.y;
+      vec3 col=mix(bottomColor,midColor,smoothstep(0.,.52,h));
+      col=mix(col,topColor,smoothstep(.45,1.,h));
+      vec2 p=(vUv-vec2(.5,.38))*vec2(1.6,1.);
+      float glow=exp(-dot(p,p)*9.);
+      col+=glowColor*glow*glowPower;
+      gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+    }`,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    [],
+  );
+  useLayoutEffect(() => {
+    const u = material.uniforms;
+    u.topColor.value.copy(look.top);
+    u.midColor.value.copy(look.mid);
+    u.bottomColor.value.copy(look.bottom);
+    u.glowColor.value.copy(look.glow);
+    u.glowPower.value = look.glowPower;
+  }, [look, material]);
+  useLayoutEffect(() => () => material.dispose(), [material]);
+  return (
+    <mesh renderOrder={-100} frustumCulled={false} material={material}>
+      <planeGeometry args={[2, 2]} />
+    </mesh>
+  );
+}
 function Framing({
   mobile,
   extra,
@@ -975,9 +1086,10 @@ function TouchMove({ stick, enabled }: { stick: Stick; enabled: boolean }) {
   return null;
 }
 export default function StoreScene() {
-  const night = useGame((s) =>
-    Boolean(s.game && isNight(s.game.appearance.sky ?? "auto", s.game.minute)),
-  );
+  const minute = useGame((s) => s.game?.minute ?? 0);
+  const skyMode = useGame((s) => s.game?.appearance.sky ?? "auto");
+  const weights = useMemo(() => skyWeights(skyMode, minute), [skyMode, minute]);
+  const look = useMemo(() => skyLook(weights), [weights]);
   const customers = useGame((s) => s.game?.customers);
   const labels = useMemo<Labels>(() => new Map(), []);
   const [near, setNear] = useState<ReturnType<typeof stationAt>>("customers");
@@ -1029,29 +1141,37 @@ export default function StoreScene() {
           <Bloom resolution={profile.bloomSize} fps={profile.bloomFPS} />
         )}
         <Framing mobile={mobile} extra={extra} front={front} />
-        <color attach="background" args={[night ? "#091326" : "#e9e6dc"]} />
-        <fog attach="fog" args={[night ? "#091326" : "#e9e6dc", 35, 65]} />
-        <NightSky active={night} compact={mobile} />
-        <ambientLight intensity={night ? 0.38 : profile.lamps ? 0.52 : 0.72} />
-        <hemisphereLight
-          args={[
-            night ? "#9faed6" : "#fff1d5",
-            night ? "#434c63" : "#a0a58d",
-            night ? 0.8 : 1.42,
-          ]}
+        <SkyBackdrop look={look} />
+        <fog attach="fog" args={[`#${look.mid.getHexString()}`, 35, 65]} />
+        <NightSky
+          active={weights.night > 0.01}
+          opacity={weights.night}
+          compact={mobile}
         />
-        {night && !profile.lamps && (
+        <ambientLight
+          intensity={
+            weights.day * (profile.lamps ? 0.52 : 0.72) +
+            weights.sunset * (profile.lamps ? 0.45 : 0.58) +
+            weights.night * 0.38
+          }
+        />
+        <hemisphereLight
+          color={look.hemiSky}
+          groundColor={look.hemiGround}
+          intensity={look.hemiPower}
+        />
+        {weights.night > 0.01 && !profile.lamps && (
           <pointLight
             position={[0, 4, 0]}
             color="#ffd59b"
-            intensity={18}
+            intensity={18 * weights.night}
             distance={22 + extra + front}
           />
         )}
         <directionalLight
           position={[-8, 24, 14]}
-          intensity={night ? 0.9 : 2.65}
-          color={night ? "#a5bbee" : "#ffffff"}
+          intensity={look.sunPower}
+          color={look.sun}
           castShadow={profile.dynamic}
           shadow-mapSize={[profile.mapSize, profile.mapSize]}
           shadow-normalBias={0.025}

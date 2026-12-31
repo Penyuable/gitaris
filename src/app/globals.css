@@ -2241,6 +2241,16 @@ body {
 .game-shell.is-night .preview-caption {
   color: #75836c;
 }
+.game-shell.is-sunset::after {
+  background: linear-gradient(
+    180deg,
+    #35263f26,
+    transparent 24%,
+    transparent 66%,
+    #ff8f4a45
+  );
+  box-shadow: inset 0 0 120px #ff8c4a2b;
+}
 @media (max-width: 480px) {
   .sky-picker {
     flex-wrap: wrap;

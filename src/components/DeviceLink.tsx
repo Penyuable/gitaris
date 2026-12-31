@@ -26,7 +26,11 @@ export default function DeviceLink() {
       ) : (
         <>
           <p>
-            Di perangkat pertama, buat kode dan biarkan menu ini terbuka. Di
+            Untuk uji coba dengan toko sendiri, cukup buka tautan game tanpa
+            kode.
+          </p>
+          <p>
+            Untuk melanjutkan toko yang sama, buat kode di perangkat pertama. Di
             perangkat kedua, buka server game yang sama dan masukkan kode di
             menu Jeda.
           </p>

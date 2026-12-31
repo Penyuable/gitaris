@@ -11,7 +11,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { gameRequest } from "@/server/persistence";
-import { isAllowedOrigin } from "@/server/request-origin";
+import { isAllowedOrigin, commandToken } from "@/server/request-origin";
 export const runtime = "nodejs";
 const schema = z
   .object({
@@ -83,7 +83,10 @@ function cookieOptions(req: Request) {
 function noSession() {
   return NextResponse.json(
     { error: missingSession },
-    { status: 401, headers: { "Cache-Control": "no-store" } },
+    {
+      status: 401,
+      headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+    },
   );
 }
 export async function GET(req: Request) {
@@ -98,10 +101,11 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         state: await gameRequest(id),
+        commandToken: commandToken(id),
         linked: !!validSaveId(jar.get("senar-home")?.value),
         mode: process.env.DATABASE_URL ? "PostgreSQL" : "Lokal",
       },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     );
   } catch {
     return NextResponse.json(
@@ -112,13 +116,16 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    if (!isAllowedOrigin(req))
-      return NextResponse.json(
-        { error: "Origin tidak diizinkan." },
-        { status: 403 },
-      );
     const jar = await cookies();
     const id = validSaveId(jar.get("senar-save")?.value);
+    if (!isAllowedOrigin(req, id))
+      return NextResponse.json(
+        {
+          error:
+            "Permintaan ditolak. Muat ulang game di tab browser lewat tautan asli.",
+        },
+        { status: 403 },
+      );
     if (!id) return noSession();
     const body = await req.json();
     const action = pairing.safeParse(body);
@@ -140,7 +147,10 @@ export async function POST(req: Request) {
         const state = await gameRequest(home);
         jar.set("senar-save", home, options);
         jar.set("senar-home", "", { ...options, maxAge: 0 });
-        return NextResponse.json({ state, linked: false }, { headers });
+        return NextResponse.json(
+          { state, linked: false, commandToken: commandToken(home) },
+          { headers },
+        );
       }
       if (home)
         throw Error(
@@ -153,7 +163,10 @@ export async function POST(req: Request) {
       const state = await gameRequest(owner);
       jar.set("senar-home", id, options);
       jar.set("senar-save", owner, options);
-      return NextResponse.json({ state, linked: true }, { headers });
+      return NextResponse.json(
+        { state, linked: true, commandToken: commandToken(owner) },
+        { headers },
+      );
     }
     const command = schema.parse(body);
     if (command.type === "new" && validSaveId(jar.get("senar-home")?.value))

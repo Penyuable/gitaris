@@ -18,6 +18,12 @@ Development output is stored in `.next-dev/` and production output in `.next/` t
 
 No database setup is required for local play: the server saves authoritative state atomically in `.data/`, with a unique save cookie per browser. Do not delete this directory or clear the cookie if you want to keep your save. Every successful action is autosaved; the save button reloads the committed state. There is no offline progress.
 
+## Independent playtests via VS Code Ports
+
+Share the forwarded HTTPS URL for this server with your testers. Each tester should open the URL in a separate browser profile or on their own device, with cookies enabled. No device code or shared Wi-Fi is needed. The shop belongs to that browser session on that hostname. Changing the tunnel hostname or clearing cookies can start a different shop. Keep the server and tunnel running during the test.
+
+The optional device code below grants access to an existing shop. Keep it private when arranging independent playtests.
+
 ## Continue on another device
 
 Keep the game server running. On the browser that has your shop, choose **Pause → Buat kode**. On the second device, open the same server using its LAN IP on your trusted Wi-Fi network, then enter the code under **Pause → Hubungkan**. Use HTTPS outside the local network. Each code grants access to the shop, works once and expires after five minutes. A replacement code or a server restart invalidates the previous code. Invitations require a single server process.
@@ -62,6 +68,7 @@ npm run typecheck
 npm run build
 npm run test:store
 node scripts/device-smoke.mjs
+node scripts/tunnel-smoke.mjs
 ```
 
 ## Scope and limits

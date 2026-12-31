@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedOrigin } from "../src/server/request-origin";
+import { commandToken, isAllowedOrigin } from "../src/server/request-origin";
 
 function request(
   origin?: string,
@@ -73,4 +73,43 @@ test("normalizes default ports and supports request URL fallback and non-browser
     true,
   );
   assert.equal(isAllowedOrigin(request(undefined, "localhost:3000")), true);
+});
+test("VS Code Ports accepts the browser session across HTTPS and local host rewriting", () => {
+  const id = crypto.randomUUID();
+  const origin = "https://gitaris-3000.asse.devtunnels.ms";
+  for (const [source, host, url] of [
+    [origin, "localhost:3000", "http://0.0.0.0:3000/api/game"],
+    [origin, "127.0.0.1:3000", "https://0.0.0.0:3000/api/game"],
+    [
+      "http://localhost:3000",
+      "localhost:3000",
+      "https://0.0.0.0:3000/api/game",
+    ],
+    [origin, "gitaris-3000.asse.devtunnels.ms", "http://0.0.0.0:3000/api/game"],
+  ]) {
+    const r = request(source, host, url);
+    r.headers.set("content-type", "application/json");
+    r.headers.set("sec-fetch-site", "same-origin");
+    assert.equal(isAllowedOrigin(r, id), false);
+    r.headers.set("x-senar-command", commandToken(id));
+    assert.equal(isAllowedOrigin(r, id), true);
+    assert.equal(isAllowedOrigin(r, crypto.randomUUID()), false);
+    r.headers.set("sec-fetch-site", "cross-site");
+    assert.equal(isAllowedOrigin(r, id), false);
+  }
+});
+test("a tunnel suffix cannot authorize unrelated hosts or insecure links", () => {
+  const id = crypto.randomUUID();
+  for (const source of [
+    "https://foo.devtunnels.ms.example",
+    "https://test.devtunnels.ms@invalid.example",
+    "http://foo.devtunnels.ms",
+    "https://notdevtunnels.ms",
+    "https://example.org",
+  ]) {
+    const r = request(source, "localhost:3000");
+    r.headers.set("content-type", "application/json");
+    r.headers.set("x-senar-command", commandToken(id));
+    assert.equal(isAllowedOrigin(r, id), false);
+  }
 });

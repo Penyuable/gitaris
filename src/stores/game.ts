@@ -33,6 +33,7 @@ interface Store {
 let queue = Promise.resolve();
 let loading: Promise<void> | undefined;
 let pending = 0;
+let commandToken = "";
 
 export const useGame = create<Store>((set, get) => ({
   game: null,
@@ -58,10 +59,13 @@ export const useGame = create<Store>((set, get) => ({
       try {
         const r = await fetch("/api/game", {
           cache: "no-store",
+          mode: "same-origin",
+          credentials: "same-origin",
           headers: get().game ? { "X-Existing-Save": "1" } : {},
         });
         const d = await r.json();
         if (!r.ok) throw Error(d.error);
+        commandToken = d.commandToken;
         set({ game: d.state, mode: d.mode, linked: !!d.linked, error: "" });
       } catch (e) {
         set({ error: e instanceof Error ? e.message : "Koneksi gagal." });
@@ -82,7 +86,12 @@ export const useGame = create<Store>((set, get) => ({
       try {
         const r = await fetch("/api/game", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          mode: "same-origin",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Senar-Command": commandToken,
+          },
           body: JSON.stringify(command),
         });
         const d = await r.json();
@@ -93,6 +102,7 @@ export const useGame = create<Store>((set, get) => ({
           command.type === "linkDevice" ||
           command.type === "restoreHome"
         ) {
+          commandToken = d.commandToken;
           set({
             game: d.state,
             linked: d.linked,

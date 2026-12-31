@@ -45,10 +45,20 @@ test("slow device shares initial session and drops duplicate ticks before a user
         ? JSON.parse(String(options.body)).type
         : "load";
       calls.push(type);
+      assert.equal(options.mode, "same-origin");
+      if (type !== "load")
+        assert.equal(
+          new Headers(options.headers).get("x-senar-command"),
+          "test-token",
+        );
       if (type === "openStore") state.open = true;
       if (type === "purchase")
         return Response.json({ error: "Sesi tidak terbaca" }, { status: 401 });
-      return Response.json({ state, mode: "Lokal" });
+      return Response.json({
+        state,
+        mode: "Lokal",
+        commandToken: "test-token",
+      });
     },
   );
   const { load, send } = useGame.getState();

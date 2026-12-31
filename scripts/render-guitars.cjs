@@ -1,6 +1,9 @@
 // Run with node --import tsx scripts/render-guitars.cjs after updating meshes.
 // Supersample the actual Three.js triangles without a browser or a WebGL context.
-const { buildInstrument } = require("../src/components/Instrument.tsx");
+const {
+  buildInstrument,
+  mapleGrain,
+} = require("../src/components/Instrument.tsx");
 const { catalog } = require("../src/game/catalog.ts");
 const { Color, Vector3 } = require("three");
 const sharp = require("sharp");
@@ -26,6 +29,7 @@ async function render(p) {
     lit = new Color(),
     n = new Vector3();
   for (let i = 0; i < position.count; i += 3) {
+    const wood = p.subcategory === "PRS-style" && g.attributes.uv.getX(i) > 0;
     const [ax, ay, az] = vertex(i),
       [bx, by, bz] = vertex(i + 1),
       [cx, cy, cz] = vertex(i + 2);
@@ -59,6 +63,15 @@ async function render(p) {
           mix(color, 1, a, b, c),
           mix(color, 2, a, b, c),
         );
+        if (wood) {
+          const uv = g.attributes.uv;
+          base.multiplyScalar(
+            mapleGrain(
+              a * uv.getX(i) + b * uv.getX(i + 1) + c * uv.getX(i + 2),
+              a * uv.getY(i) + b * uv.getY(i + 1) + c * uv.getY(i + 2),
+            ),
+          );
+        }
         lit
           .copy(base)
           .multiplyScalar(

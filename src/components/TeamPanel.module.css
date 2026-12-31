@@ -1,0 +1,104 @@
+.team {
+  display: grid;
+  gap: 12px;
+  color: #344936;
+  font-size: 14px;
+}
+.team nav,
+.actions,
+.summary,
+.card header,
+.rating {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.summary {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.team nav button {
+  flex: 1;
+  min-height: 44px;
+}
+.team p,
+.team h3 {
+  margin: 0;
+  line-height: 1.5;
+}
+.team p,
+.team small,
+.card header span {
+  color: #586855;
+  font-size: 13px;
+}
+.card {
+  background: #fff;
+  border: 1px solid #d6dfce;
+  border-radius: 14px;
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  min-width: 0;
+}
+.card header {
+  align-items: start;
+  flex-wrap: wrap;
+}
+.card header h3 {
+  font-size: 18px;
+  color: #243f32;
+}
+.pay {
+  display: grid;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rating {
+  font-size: 12px;
+}
+.rating meter {
+  min-width: 0;
+  flex: 1;
+  height: 14px;
+  accent-color: #4c7341;
+}
+.benefit {
+  font-size: 13px;
+  color: #46643e;
+}
+.team .reply {
+  padding: 10px;
+  background: #f7f2de;
+  border-radius: 8px;
+  color: #5c4a2c;
+}
+.card form {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.actions input {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  min-height: 44px;
+  border-radius: 9px;
+  border: 1px solid #c7d4bf;
+  padding: 0 10px;
+}
+.card button {
+  min-height: 44px;
+  white-space: normal;
+}
+@media (max-width: 440px) {
+  .card {
+    padding: 12px;
+  }
+  .team nav button,
+  .card button {
+    padding: 9px;
+    font-size: 13px;
+  }
+}

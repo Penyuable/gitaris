@@ -1381,40 +1381,6 @@ body {
   font-size: 9px;
   font-weight: 600;
 }
-.hud-bottom-left {
-  position: absolute;
-  left: 28px;
-  bottom: 34px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #42563b;
-  text-shadow: 0 1px 4px #ede9dc;
-}
-.hud-location-marker {
-  width: 35px;
-  height: 39px;
-  display: grid;
-  place-items: center;
-  background: #334835e0;
-  border: 1px solid #c7c49b83;
-  border-radius: 9px;
-  font-family: Georgia, serif;
-  font-size: 23px;
-  color: #d9ce9d;
-  text-shadow: none;
-}
-.hud-bottom-left > div {
-  font-size: 7px;
-  letter-spacing: 1px;
-}
-.hud-bottom-left strong {
-  display: block;
-  letter-spacing: 2px;
-  font-size: 10px;
-  margin-top: 6px;
-  font-weight: 600;
-}
 .hud-bottom-right {
   position: absolute;
   right: 28px;
@@ -1690,23 +1656,14 @@ body {
   .game-hotbar > button > span {
     font-size: 9px;
   }
-  .hud-bottom-left {
-    left: 38px;
-    bottom: 45px;
-  }
   .hud-bottom-right {
     right: 38px;
     bottom: 45px;
   }
 }
 @media (max-width: 1200px) {
-  .hud-bottom-left > div,
   .hud-bottom-right {
     display: none;
-  }
-  .hud-bottom-left {
-    bottom: 42px;
-    left: 20px;
   }
   .hud-objectives {
     width: 258px;
@@ -1797,9 +1754,6 @@ body {
   }
   .hud-bottom-center {
     bottom: 18px;
-  }
-  .hud-bottom-left {
-    display: none;
   }
   .game-controls {
     gap: 12px;
@@ -2998,3 +2952,56 @@ body {
 .device-link output {
   user-select: all;
 }
+.modal-content .bloom-option {
+  color: #344f3b;
+  cursor: pointer;
+  flex-wrap: nowrap;
+  gap: 14px;
+  font-size: 14px;
+}
+.bloom-option small {
+  display: block;
+  color: #64755d;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.modal .modal-content .bloom-option input {
+  appearance: none;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 26px;
+  border: none;
+  border-radius: 20px;
+  padding: 3px;
+  background: #aab3a4;
+  cursor: pointer;
+}
+.bloom-option input::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #20352244;
+}
+.modal .modal-content .bloom-option input:checked {
+  background: #46643e;
+}
+.bloom-option input:checked::before {
+  transform: translateX(20px);
+}
+.team-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #f1f4ea;
+  color: #344936;
+  font-size: 14px;
+  padding: 16px;
+  margin: 16px 0;
+  border-radius: 12px;
+}
+.team-summary p { margin: 6px 0; }

@@ -41,6 +41,7 @@ const schema = z
       "sale",
       "reject",
       "upgrade",
+      "bidSalary",
       "hire",
       "schedule",
     ]),
@@ -49,6 +50,7 @@ const schema = z
       .max(4 * Math.ceil(maxLogoBytes / 3) + 22)
       .nullable()
       .optional(),
+    fixture: z.enum(["table", "cabinet"]).optional(),
     active: z.boolean().optional(),
     id: z.string().max(100).optional(),
     productId: z.string().max(30).optional(),

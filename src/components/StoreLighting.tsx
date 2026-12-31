@@ -1,0 +1,110 @@
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as T from "three";
+import {
+  floorLightmap,
+  frameMonitor,
+  type Blocker,
+} from "@/game/store-lighting";
+
+export function FloorOcclusion({
+  extra,
+  projected,
+  layout,
+}: {
+  extra: number;
+  projected: boolean;
+  layout: string;
+}) {
+  const mesh = useRef<T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>>(null);
+  useLayoutEffect(() => {
+    const plane = mesh.current!;
+    const room = plane.parent!;
+    room.updateWorldMatrix(true, true);
+    const bounds = new T.Box3();
+    const blockers: Blocker[] = [];
+    function visit(node: T.Object3D) {
+      if (node.userData.moving || node === plane) return;
+      if (node instanceof T.Mesh && !(node instanceof T.InstancedMesh)) {
+        const g = node.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        bounds.copy(g.boundingBox).applyMatrix4(node.matrixWorld);
+        const { min, max } = bounds;
+        if (min.y < 0.16 && max.y > 0.09)
+          blockers.push({
+            left: min.x,
+            right: max.x,
+            back: min.z,
+            front: max.z,
+            height: max.y,
+          });
+      }
+      node.children.forEach(visit);
+    }
+    visit(room);
+    const { pixels, w, h } = floorLightmap(extra, blockers, projected);
+    const map = new T.DataTexture(pixels, w, h);
+    map.colorSpace = T.SRGBColorSpace;
+    map.magFilter = map.minFilter = T.LinearFilter;
+    map.needsUpdate = true;
+    plane.material.map = map;
+    plane.material.needsUpdate = true;
+    return () => map.dispose();
+  }, [extra, projected, layout]);
+  return (
+    <mesh
+      ref={mesh}
+      position={[extra / 2, 0.027, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
+    >
+      <planeGeometry args={[11 + extra, 8.8]} />
+      <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+// A soft, radial contact patch moves with each person even without shadow maps.
+export function SoftShadow({
+  width,
+  depth,
+  opacity,
+  y,
+}: {
+  width: number;
+  depth: number;
+  opacity: number;
+  y: number;
+}) {
+  const map = useMemo(() => {
+    const data = new Uint8Array(64 * 64 * 4).fill(255);
+    for (let i = 0; i < 4096; i++) {
+      const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 32;
+      data[4 * i + 3] = 255 * Math.max(0, 1 - r * r) ** 3;
+    }
+    const texture = new T.DataTexture(data, 64, 64);
+    texture.magFilter = texture.minFilter = T.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }, []);
+  useLayoutEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[width, depth]} />
+      <meshBasicMaterial
+        map={map}
+        transparent
+        opacity={opacity}
+        depthWrite={false}
+        color="#38231b"
+      />
+    </mesh>
+  );
+}
+
+export function AdaptiveResolution({ reduce }: { reduce: () => void }) {
+  const sample = useMemo(frameMonitor, []);
+  useFrame((_, dt) => {
+    if (sample(document.hidden ? 0 : dt)) reduce();
+  });
+  return null;
+}

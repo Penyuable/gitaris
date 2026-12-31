@@ -7,6 +7,56 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import type { Product } from "@/game/catalog";
 import { style, contours, pickups, pedalType } from "@/game/instruments";
 
+// Both halves of the maple cap mirror the same figure along the centre seam.
+// The catalog rasterizer samples this exact function using the mesh UVs.
+export function mapleGrain(u: number, v: number) {
+  if (u === 0 && v === 0) return 1;
+  const x = Math.abs(u - 0.5) * 86,
+    y = v * 126;
+  const flame =
+    y +
+    0.23 * Math.sin(0.27 * x + 0.08 * y) +
+    0.14 * Math.sin(x * 0.7 + y * 0.11) +
+    0.48 * Math.sin(y * 1.2) +
+    0.25 * Math.cos(y * 3.16);
+  const line = x + 0.2 * Math.sin(0.11 * y + 0.17 * x);
+  return (
+    0.84 +
+    0.042 * Math.sin(flame * 1.7) +
+    0.05 * Math.sin(flame * 3.7) +
+    0.054 * Math.sin(line * 4.1) -
+    0.21 *
+      Math.pow(0.5 + 0.5 * Math.sin(flame * 6.8 + 0.9 * Math.sin(y * 3.5)), 8)
+  );
+}
+let grain: T.DataTexture | undefined;
+function mapleTexture() {
+  if (grain) return grain;
+  const w = 256,
+    h = 512;
+  const pixels = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const shade =
+      i === 0
+        ? 255
+        : Math.min(
+            255,
+            Math.round(
+              255 *
+                mapleGrain(((i % w) + 0.5) / w, (Math.floor(i / w) + 0.5) / h),
+            ),
+          );
+    pixels.fill(shade, i * 4, i * 4 + 3);
+    pixels[i * 4 + 3] = 255;
+  }
+  grain = new T.DataTexture(pixels, w, h);
+  grain.magFilter = T.LinearFilter;
+  grain.minFilter = T.LinearMipmapLinearFilter;
+  grain.generateMipmaps = true;
+  grain.needsUpdate = true;
+  return grain;
+}
+
 const chrome = "#c2c9cc",
   black = "#242329",
   ivory = "#fff3d6",
@@ -72,6 +122,7 @@ export function buildInstrument(p: Product) {
   }
   if (p.category === "Gitar") {
     const type = style(p),
+      prs = type === "PRS",
       strat = type === "Strat",
       burst = strat && p.model === "Coast 60",
       tele = type === "Tele",
@@ -86,7 +137,7 @@ export function buildInstrument(p: Product) {
       "Bass",
       "Super",
     ].includes(type);
-    const bound = ["Hollow", "PRS", "LP", "Folk"].includes(type);
+    const bound = ["Hollow", "LP", "Folk"].includes(type);
     const count = bass ? 4 : p.model === "Nova Seven" ? 7 : 6;
     const shape = new T.Shape();
     shape.moveTo(0, -122);
@@ -102,29 +153,69 @@ export function buildInstrument(p: Product) {
     });
     // The stock extrusion only has vertices along the outline. Add interior
     // vertices so the same finish appears in WebGL and the catalog renderer.
-    const body = burst ? new TessellateModifier(4, 10).modify(shell) : shell;
+    const body =
+      burst || prs ? new TessellateModifier(4, 10).modify(shell) : shell;
     part(body, p.color, 0, 0, 1.5 - depth);
     // Colour the actual bevel. A scaled duplicate would overhang concave cutaways.
     const { position: vertices, color: paint } = body.attributes;
     const edge = new T.Color(ivory),
       base = new T.Color(p.color),
       sideColor = base.clone().multiplyScalar(0.63);
-    const outline = burst ? shape.getPoints(14) : null;
+    const outline = burst || prs ? shape.getPoints(14) : null;
     const rim = new T.Color("#140d10"),
       red = new T.Color("#682014"),
       amber = new T.Color("#be601d"),
       finish = new T.Color();
+    const outer = new T.Color("#0c080c");
+    const transition = new T.Color(
+      p.model === "Aurora 24" ? "#982306" : "#123451",
+    );
+    const honey = new T.Color(p.model === "Aurora 24" ? "#ffb228" : "#6d9fba");
+    const capNormal = new T.Vector3();
+    if (prs) body.attributes.uv.array.fill(0);
     for (let i = 0; i < vertices.count; i++) {
       if (outline) {
         const x = vertices.getX(i),
           y = vertices.getY(i);
         let distanceSq = 32 * 32;
-        for (const point of outline)
-          distanceSq = Math.min(
-            distanceSq,
-            (point.x - x) ** 2 + (point.y - y) ** 2,
-          );
+        let nearest = outline[0];
+        for (const point of outline) {
+          const dist = (point.x - x) ** 2 + (point.y - y) ** 2;
+          if (dist < distanceSq) {
+            nearest = point;
+            distanceSq = dist;
+          }
+        }
         const d = Math.sqrt(distanceSq);
+        if (prs) {
+          const front = vertices.getZ(i) > -0.001;
+          if (front) body.attributes.uv.setXY(i, x / 86 + 0.5, -y / 126);
+          finish
+            .copy(outer)
+            .lerp(transition, T.MathUtils.smoothstep(d, 1.9, 8))
+            .lerp(honey, T.MathUtils.smoothstep(d, 6, 15));
+          // Use the slope of the carve instead of flat triangle normals.
+          // Taper the side wall down to the original back plane.
+          const z = vertices.getZ(i);
+          vertices.setZ(
+            i,
+            z - 1.35 * (1 - T.MathUtils.smoothstep(d, 0, 10)) * (1 + z / depth),
+          );
+          if (front) {
+            const slope = 0.081 * Math.max(0, 1 - d / 10);
+            capNormal
+              .set((nearest.x - x) * slope, (nearest.y - y) * slope, 1)
+              .normalize();
+            body.attributes.normal.setXYZ(
+              i,
+              capNormal.x,
+              capNormal.y,
+              capNormal.z,
+            );
+          }
+          paint.setXYZ(i, finish.r, finish.g, finish.b);
+          continue;
+        }
         finish
           .copy(rim)
           .lerp(red, T.MathUtils.smoothstep(d, 2, 12))
@@ -348,7 +439,7 @@ export function buildInstrument(p: Product) {
       ] as const)
         disc(0, 54, (16 - r) * 0.13, r, 0.35, c);
     }
-    const frets = type === "PRS" || superstrat ? 24 : folk || bass ? 20 : 22;
+    const frets = prs || superstrat ? 24 : folk || bass ? 20 : 22;
     const end = 88 - 168 * 2 ** (-frets / 12) + 1;
     const nut = count === 7 ? 6.3 : 5.3,
       heel = count === 7 ? 7.9 : 6.65;
@@ -386,21 +477,37 @@ export function buildInstrument(p: Product) {
             0.12,
             ivory,
           );
-        else if (type === "PRS")
+        else if (prs) {
+          const span = n === 12 ? 1.16 : n >= 19 ? 0.8 : 1;
+          const height = Math.min(1, (88 - y) * 0.017);
+          const bird = [
+            [-4.3, -1.4],
+            [-2, -0.94],
+            [-0.55, -0.12],
+            [-0.22, -0.81],
+            [0.23, -1.09],
+            [0.82, -0.8],
+            [0.44, -0.63],
+            [0.38, -0.06],
+            [2, -1.02],
+            [4.25, -1.43],
+            [2.85, -0.21],
+            [1.5, 0.48],
+            [0.5, 0.55],
+            [0.9, 1.36],
+            [0, 1.03],
+            [-0.85, 1.36],
+            [-0.44, 0.5],
+            [-1.65, 0.45],
+            [-3, -0.32],
+          ];
           plate(
-            [
-              [-4, mid - 1],
-              [0, mid],
-              [3.6, mid - 1.3],
-              [1, mid + 1],
-              [0, mid + 0.6],
-              [-1, mid + 1],
-            ],
-            3.5,
-            0.12,
-            ivory,
+            bird.map(([x, v]) => [x * span, mid + v * height]),
+            3.51,
+            0.1,
+            "#e6edf1",
           );
-        else
+        } else
           for (const x of n % 12 ? [superstrat ? -4 : 0] : [-2.5, 2.5])
             disc(x, mid, 3.55, 0.85, 0.14, tele ? black : ivory);
       }
@@ -437,6 +544,34 @@ export function buildInstrument(p: Product) {
         7.8,
       );
       disc(0, -83, 1.9, 1.25, 0.28, "#765131");
+    } else if (prs) {
+      curvedPlate(
+        [
+          [-nut, -80],
+          [-6, -84, -9, -87, -11.6, -88],
+          [-10, -89, -9.7, -91, -9.4, -95],
+          [-7.4, -119],
+          [-4, -115, -1, -114, 0, -114],
+          [2, -114, 5, -115, 7.3, -117],
+          [9.6, -94],
+          [9.9, -90, 10, -89, 11.6, -88],
+          [9, -87, 6, -84, nut, -80],
+        ],
+        "#18171c",
+        -6,
+        7.8,
+      );
+      plate(
+        [
+          [-2, -81],
+          [0, -94],
+          [2, -81],
+        ],
+        1.82,
+        0.3,
+        "#363338",
+      );
+      disc(0, -84, 2.2, 0.54, 0.35, chrome);
     } else {
       const head = superstrat
         ? [
@@ -464,11 +599,11 @@ export function buildInstrument(p: Product) {
               [-nut, -80],
               [-9, -88],
               [-9, -111],
-              [-9, type === "PRS" ? -113 : -118],
+              [-9, -118],
               [-5, -116],
-              [0, type === "PRS" ? -121 : -115],
+              [0, -115],
               [5, -116],
-              [9, type === "PRS" ? -113 : -118],
+              [9, -118],
               [9, -111],
               [9, -88],
               [nut, -80],
@@ -512,7 +647,7 @@ export function buildInstrument(p: Product) {
           ? -4.5 + t * 9
           : inline
             ? -3 - t * 5
-            : side * 5.7;
+            : side * (prs ? 6.7 - (i < 3 ? i : 5 - i) * 1.25 : 5.7);
       const neck = u * (nut * 2 - 2),
         bridge = u * (count === 7 ? 15 : 13);
       const radius = bass ? 0.24 : 0.14 - 0.055 * t;
@@ -541,6 +676,28 @@ export function buildInstrument(p: Product) {
       box(bridge, 88, 5.1, 1.45, 3, 1, chrome, 0.3);
     }
     for (const y of pickups(p)) {
+      if (prs) {
+        box(0, y, 1, 21.5, 12.8, 2, ivory, 0.52);
+        box(0, y, 2.1, 17.8, 10.7, 0.5, "#141214", 0.2);
+        for (const side of [-1, 1]) {
+          const row = y + side * 2.52;
+          const cream = side === (y < 65 ? -1 : 1);
+          box(0, row, 3.28, 17.4, 4.87, 2.17, cream ? "#fff1cd" : "#151318", 1);
+          for (let i = 0; i < 6; i++)
+            disc(
+              (i - 2.5) * 2.55,
+              row,
+              4.42,
+              0.56,
+              0.25,
+              cream ? "#827969" : chrome,
+            );
+          for (const end of [-1, 1])
+            disc(9.7 * side, y + end * 5.28, 2.06, 0.49, 0.2, "#544940");
+          disc(9.74 * side, y, 2.12, 0.72, 0.32, chrome);
+        }
+        continue;
+      }
       if (strat) {
         const dual = burst && y > 70;
         const angle = !dual && y > 70 ? -0.19 : 0;
@@ -576,7 +733,7 @@ export function buildInstrument(p: Product) {
         !(type === "Double" && y > 70);
       const angle = tele ? -0.24 : single && y > 70 ? -0.17 : 0;
       const cover =
-        superstrat || type === "PRS" || bass || tele
+        superstrat || bass || tele
           ? black
           : single || type === "Jazz"
             ? ivory
@@ -597,8 +754,7 @@ export function buildInstrument(p: Product) {
         );
         box(0, y, 3.45, 19, height, 1.9, cover, 0.9, angle);
       }
-      if (superstrat || type === "PRS")
-        box(0, y, 4.43, 18, 0.55, 0.12, "#686663");
+      if (superstrat) box(0, y, 4.43, 18, 0.55, 0.12, "#686663");
 
       for (let i = 0; i < count; i++) {
         const x = (i / (count - 1) - 0.5) * 13;
@@ -624,6 +780,31 @@ export function buildInstrument(p: Product) {
       folk ? "#43291d" : superstrat ? black : chrome,
       1,
     );
+    if (prs) {
+      box(0, 89, 1.05, 20, 10.6, 2.1, "#88878a", 0.56);
+      box(0, 93.3, 2.5, 19, 1.35, 1.35, chrome, 0.25);
+      for (let i = 0; i < 6; i++) {
+        const x = (i - 2.5) * 2.6;
+        box(x, 91, 2.9, 1.95, 3.1, 1.6, chrome, 0.35);
+        disc(x, 92, 3.75, 0.42, 0.23, "#464046");
+        disc(x, 84.5, 2.18, 0.52, 0.22, black);
+      }
+      disc(12, 101, 0.6, 2.5, 1.2, "#70605c");
+      disc(12, 101, 1.4, 2.1, 1, chrome);
+      wire(12, 101, 1.9, 11, 99, 4.6, 0.65, chrome);
+      disc(11, 99, 4.65, 1.04, 1, ivory);
+      for (const [x, y] of [
+        [18, 78],
+        [25, 97],
+      ]) {
+        disc(x, y, 0.68, 3.4, 1.42, "#450f09");
+        disc(x, y, 1.69, 2.98, 1.25, "#99280d");
+        disc(x, y, 2.55, 2.15, 0.9, "#63180b");
+        box(x, y - 1.5, 3.06, 0.44, 1.6, 0.14, "#f6bb58");
+      }
+      box(0, 123.5, -5, 3, 1.7, 3, chrome, 0.45);
+      box(-24, 9, -5, 2.6, 1.7, 3, chrome, 0.45);
+    }
     if (folk) box(0, 88, 5, 17, 1, 1, ivory);
     if (["LP", "Hollow", "SG"].includes(type))
       box(0, 98, 1.8, 21, 3.5, 3.6, chrome, 1);
@@ -654,43 +835,44 @@ export function buildInstrument(p: Product) {
       wire(8, start, 3, 18, start - 13, 6, 0.6, chrome);
       wire(18, start - 13, 6, 20, start - 20, 6, 1.1, ivory);
     }
-    const knobs = folk
-      ? []
-      : type === "LP" || type === "SG"
-        ? [
-            [17, 86],
-            [27, 91],
-            [15, 99],
-            [25, 104],
-          ]
-        : type === "Hollow"
+    const knobs =
+      folk || prs
+        ? []
+        : type === "LP" || type === "SG"
           ? [
-              [17, 90],
-              [25, 95],
-              [14, 102],
-              [23, 108],
+              [17, 86],
+              [27, 91],
+              [15, 99],
+              [25, 104],
             ]
-          : strat
+          : type === "Hollow"
             ? [
-                [17, 78],
-                [23, 85],
-                [30, 92],
+                [17, 90],
+                [25, 95],
+                [14, 102],
+                [23, 108],
               ]
-            : bass
+            : strat
               ? [
-                  [16, 78],
-                  [22, 87],
-                  [27, 96],
+                  [17, 78],
+                  [23, 85],
+                  [30, 92],
                 ]
-              : tele
+              : bass
                 ? [
-                    [23, 86],
-                    [23, 100],
+                    [16, 78],
+                    [22, 87],
+                    [27, 96],
                   ]
-                : [
-                    [22, 77],
-                    [26, 91],
-                  ];
+                : tele
+                  ? [
+                      [23, 86],
+                      [23, 100],
+                    ]
+                  : [
+                      [22, 77],
+                      [26, 91],
+                    ];
     for (const [x, y] of knobs) {
       const c = tele
         ? chrome
@@ -748,6 +930,8 @@ export function buildInstrument(p: Product) {
         disc(x, y, 11, 7, 3, ivory);
       }
   } else box(0, 0, 0, 60, 76, 16, p.color, 4);
+  if (p.subcategory === "PRS-style")
+    for (const part of parts.slice(1)) part.attributes.uv.array.fill(0);
   const result = mergeGeometries(parts);
   if (p.category === "Gitar") result.translate(0, 65, 0);
   return result.scale(0.008, 0.008, 0.008);
@@ -764,7 +948,12 @@ export function Instrument({
   const geometry = useMemo(() => buildInstrument(product), [product]);
   return (
     <mesh {...props} geometry={geometry} castShadow>
-      <meshStandardMaterial vertexColors roughness={0.32} metalness={0.16} />
+      <meshStandardMaterial
+        map={product.subcategory === "PRS-style" ? mapleTexture() : null}
+        vertexColors
+        roughness={0.23}
+        metalness={0.22}
+      />
     </mesh>
   );
 }

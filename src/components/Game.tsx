@@ -20,11 +20,16 @@ import {
   ChevronDown,
 } from "lucide-react";
 import {
-  staff,
+  payroll,
+  activeFinance,
+  discountRate,
+  stockCost,
+  displayLayout,
+  pedalCabinet,
+  pedalTableSlots,
   expansions,
   hiringLevel,
   premises,
-  onDuty,
 } from "@/game/business";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
@@ -34,6 +39,7 @@ import { useMobile } from "./useMobile";
 import GameHUD, { gameShortcuts, MobileMenu } from "./GameHUD";
 import GameDialog from "./GameDialog";
 import CustomizePanel from "./CustomizePanel";
+import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
 import { pedalType } from "@/game/instruments";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
@@ -140,6 +146,11 @@ export default function Game() {
   const { game, panel, setPanel, load, send, error, clearError, busy } =
     useGame();
   useEffect(() => {
+    try {
+      useGame.setState({ bloom: localStorage.getItem("senar.bloom") === "1" });
+    } catch {
+      /* Keep the default on restricted browsers. */
+    }
     void load();
     const refresh = () => {
       if (!document.hidden) void load();
@@ -234,7 +245,8 @@ export default function Game() {
 function Panels({ panel }: { panel: Panel }) {
   const mobile = useMobile();
   const linked = useGame((s) => s.linked);
-  const { game, send, setPanel, busy, quality, setQuality } = useGame();
+  const { game, send, setPanel, busy, quality, setQuality, bloom, setBloom } =
+    useGame();
   const [selling, setSelling] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Semua");
@@ -247,6 +259,8 @@ function Panels({ panel }: { panel: Panel }) {
   if (!game) return null;
   if (panel === "more") return <MobileMenu />;
   if (panel === "customize") return <CustomizePanel />;
+  if (panel === "team") return <TeamPanel />;
+  const manager = activeFinance(game);
   if (panel === "dayEnd") return <DayEndPanel />;
   const filtered = catalog.filter(
     (p) =>
@@ -332,6 +346,12 @@ function Panels({ panel }: { panel: Panel }) {
               </select>
             </div>
             <div className="supplier-note">
+              {manager && (
+                <b>
+                  {manager.name} · Diskon stok{" "}
+                  {discountRate(manager.management)}%{" "}
+                </b>
+              )}
               <Truck size={15} /> Pengiriman{" "}
               {suppliers.find((s) => s.id === supplier)!.minutes} menit game ·
               Ongkir {money(suppliers.find((s) => s.id === supplier)!.shipping)}{" "}
@@ -343,6 +363,7 @@ function Panels({ panel }: { panel: Panel }) {
             <div className="catalog-grid">
               {filtered.map((p) => {
                 const s = suppliers.find((s) => s.id === supplier)!;
+                const cost = stockCost(p.purchasePrice, s.multiplier, manager);
                 return (
                   <article className="product-card" key={p.id}>
                     {mobile ? (
@@ -360,9 +381,7 @@ function Panels({ panel }: { panel: Panel }) {
                             {p.category !== "Aksesori" && " · 3D"}
                           </small>
                           <strong>{p.name}</strong>
-                          <b>
-                            {money(Math.round(p.purchasePrice * s.multiplier))}
-                          </b>
+                          <b>{money(cost)}</b>
                         </span>
                         <ChevronDown size={19} />
                       </button>
@@ -388,11 +407,7 @@ function Panels({ panel }: { panel: Panel }) {
                               {p.brand.toUpperCase()} · {p.subcategory}
                             </small>
                             <h3>{p.model}</h3>
-                            <strong>
-                              {money(
-                                Math.round(p.purchasePrice * s.multiplier),
-                              )}
-                            </strong>
+                            <strong>{money(cost)}</strong>
                           </>
                         )}
                         <p>Harga pasar {money(p.marketPrice)}</p>
@@ -416,11 +431,7 @@ function Panels({ panel }: { panel: Panel }) {
                         )}
                         <button
                           className="primary"
-                          disabled={
-                            busy ||
-                            game.cash <
-                              p.purchasePrice * s.multiplier + s.shipping
-                          }
+                          disabled={busy || game.cash < cost + s.shipping}
                           onClick={() =>
                             void send({
                               type: "purchase",
@@ -430,16 +441,10 @@ function Panels({ panel }: { panel: Panel }) {
                           }
                         >
                           {mobile ? (
-                            game.cash <
-                            Math.round(p.purchasePrice * s.multiplier) +
-                              s.shipping ? (
+                            game.cash < cost + s.shipping ? (
                               "Kas tidak cukup"
                             ) : (
-                              "Beli + ongkir · " +
-                              money(
-                                Math.round(p.purchasePrice * s.multiplier) +
-                                  s.shipping,
-                              )
+                              "Beli + ongkir · " + money(cost + s.shipping)
                             )
                           ) : (
                             <>
@@ -768,6 +773,29 @@ function Panels({ panel }: { panel: Panel }) {
             </div>
           ))}
         </div>
+        <div className="team-summary">
+          <div>
+            <strong>
+              {manager ? manager.name + " · " + manager.role : "Keuangan"}
+            </strong>
+            <p>
+              {manager
+                ? "Diskon stok " +
+                  discountRate(manager.management) +
+                  "% · Kas setelah gaji berikutnya " +
+                  money(game.cash - payroll(game))
+                : "Jadwalkan staf keuangan untuk mendapatkan diskon stok saat toko buka."}
+            </p>
+            <small>
+              Hemat pembelian{" "}
+              {money(game.orders.reduce((sum, o) => sum + (o.saving ?? 0), 0))}{" "}
+              · Gaji tim {money(payroll(game))}/hari
+            </small>
+          </div>
+          <button className="outline-button" onClick={() => setPanel("team")}>
+            Kelola tim
+          </button>
+        </div>
         <h3>Arus kas · 7 hari terakhir</h3>
         <div className="chart">
           {Array.from({ length: 7 }, (_, i) => {
@@ -822,9 +850,8 @@ function Panels({ panel }: { panel: Panel }) {
   }
   if (panel === "upgrades") {
     const space = premises(game);
-    const payroll = staff
-      .filter((p) => game.employees.some((e) => e.id === p.id && e.scheduled))
-      .reduce((sum, p) => sum + p.salary, 0);
+    const layout = displayLayout(game);
+    const hasCabinet = game.upgrades.includes(pedalCabinet.id);
     return (
       <>
         <div className="summary-strip">
@@ -832,14 +859,26 @@ function Panels({ panel }: { panel: Panel }) {
             Level {level(game)} · {space.area} m²
           </b>
           <span>
-            Display{" "}
-            {game.inventory.filter((i) => i.location === "Display").length}/
+            Rak {layout.guitars.length + layout.accessories.length}/
             {space.display} · Gudang{" "}
             {game.inventory.length +
               game.orders.filter((o) => o.status !== "Diterima").length}
             /{space.warehouse}
           </span>
           <strong>{money(game.cash)}</strong>
+        </div>
+        <div className="upgrade-card">
+          <Users size={28} />
+          <div>
+            <h3>Tim toko · {game.employees.length} karyawan</h3>
+            <p>Gaji terjadwal {money(payroll(game))}/hari</p>
+            <small>
+              Rekrut mulai level {hiringLevel} · Keuangan dan operasional
+            </small>
+          </div>
+          <button className="primary" onClick={() => setPanel("team")}>
+            Kelola tim
+          </button>
         </div>
         <div className="upgrade-card">
           <Package size={32} />
@@ -861,6 +900,33 @@ function Panels({ panel }: { panel: Panel }) {
           </button>
         </div>
 
+        <div className="upgrade-card">
+          <Box size={32} />
+          <div>
+            <h3>{pedalCabinet.name}</h3>
+            <p>
+              Tambah {pedalCabinet.slots} slot di lemari kaca bawah meja. Pilih
+              meja atau lemari di Inventori.
+            </p>
+            <small>
+              Meja {layout.table.length}/{pedalTableSlots} ·{" "}
+              {hasCabinet
+                ? "Lemari " + layout.cabinet.length + "/" + pedalCabinet.slots
+                : money(pedalCabinet.price)}
+            </small>
+          </div>
+          <button
+            className="primary"
+            disabled={busy || hasCabinet || game.cash < pedalCabinet.price}
+            onClick={() => void send({ type: "upgrade", id: pedalCabinet.id })}
+          >
+            {hasCabinet
+              ? "Terpasang"
+              : game.cash < pedalCabinet.price
+                ? "Kas tidak cukup"
+                : "Beli lemari"}
+          </button>
+        </div>
         {expansions.map((x, index) => {
           const owned = game.upgrades.includes(x.id);
           const locked = level(game) < x.level;
@@ -899,70 +965,6 @@ function Panels({ panel }: { panel: Panel }) {
                       : game.cash < x.price
                         ? "Kas kurang"
                         : "Perluas toko"}
-              </button>
-            </div>
-          );
-        })}
-        <div className="summary-strip">
-          <Users size={22} />
-          <strong>
-            Tim toko · {game.employees.length}/{staff.length}
-          </strong>
-          <span>Gaji terjadwal {money(payroll)}/hari</span>
-        </div>
-        <p className="muted">
-          Rekrut mulai level {hiringLevel}. Gaji dipotong sekali saat toko buka
-          atau saat mulai bertugas. Liburkan karyawan untuk menghentikan tugas
-          dan gaji berikutnya. Gaji hari ini tidak dikembalikan.
-        </p>
-        {staff.map((person) => {
-          const employee = game.employees.find((e) => e.id === person.id);
-          const paid = employee?.paidDay === Math.floor(game.minute / 1440);
-          const low =
-            !employee?.scheduled && !paid && game.cash < person.salary;
-          return (
-            <div key={person.id} className="upgrade-card">
-              <div className="avatar">{person.name[0]}</div>
-              <div>
-                <h3>
-                  {person.name} · {person.role}
-                </h3>
-                <p>{person.description}</p>
-                <small>
-                  {money(person.salary)}/hari ·{" "}
-                  {onDuty(game, person.id)
-                    ? "Bertugas"
-                    : employee?.scheduled
-                      ? "Masuk saat buka"
-                      : employee
-                        ? "Libur"
-                        : "Tersedia"}
-                </small>
-              </div>
-              <button
-                className="primary"
-                disabled={busy || level(game) < hiringLevel || low}
-                onClick={() =>
-                  void send(
-                    employee
-                      ? {
-                          type: "schedule",
-                          id: person.id,
-                          active: !employee.scheduled,
-                        }
-                      : { type: "hire", id: person.id },
-                  )
-                }
-              >
-                {level(game) < hiringLevel
-                  ? "Level " + hiringLevel
-                  : low
-                    ? "Kas kurang"
-                    : employee
-                      ? employee.scheduled
-                        ? "Liburkan"
-                        : "Aktifkan"
-                      : "Rekrut"}
               </button>
             </div>
           );
@@ -1031,6 +1033,19 @@ function Panels({ panel }: { panel: Panel }) {
               <option key={q}>{q}</option>
             ))}
           </select>
+        </label>
+        <label className="setting-row bloom-option">
+          <span>
+            Bloom
+            <small>Cahaya lembut di sekitar lampu dan pantulan terang</small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Bloom"
+            checked={bloom}
+            onChange={(e) => setBloom(e.target.checked)}
+          />
         </label>
         <div className="setting-row">
           <span>Audio</span>
@@ -1174,11 +1189,21 @@ function InventoryRow({
   item: Item;
   online?: boolean;
 }) {
-  const { send, busy } = useGame();
+  const { send, busy, game, setPanel } = useGame();
   const [price, setPrice] = useState(item.price.toString());
   const mobile = useMobile();
   const [expanded, setExpanded] = useState(false);
   const p = catalog.find((p) => p.id === item.productId)!;
+  const pedal = p.category === "Efek";
+  const displayed = item.location === "Display";
+  const inCabinet = displayed && item.fixture === "cabinet";
+  const location =
+    pedal && displayed
+      ? inCabinet
+        ? "Lemari pedal"
+        : "Meja pedal"
+      : item.location;
+  const hasCabinet = game?.upgrades.includes(pedalCabinet.id);
   const economics = pricing({ ...item, price: Number(price) || 0 });
   return (
     <article className="inventory-row">
@@ -1192,7 +1217,7 @@ function InventoryRow({
           <span>
             <small>
               {item.used ? "Bekas · " : ""}
-              {item.location} ·{" "}
+              {location} ·{" "}
               {!item.checked
                 ? "Perlu QC"
                 : item.defective
@@ -1225,7 +1250,7 @@ function InventoryRow({
                 <h3>{p.name}</h3>
                 <p>
                   {item.used ? "Bekas · " : ""}
-                  {item.condition} · <b>{item.location}</b>
+                  {item.condition} · <b>{location}</b>
                 </p>
                 <small>
                   Modal {money(economics.total)} · Pasar {money(p.marketPrice)}
@@ -1378,6 +1403,58 @@ function InventoryRow({
                       ? "Simpan harga dulu"
                       : "Pasang iklan · " + money(item.price)}
                   </button>
+                ) : pedal ? (
+                  <>
+                    {(!displayed || inCabinet) && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void send({
+                            type: "display",
+                            id: item.id,
+                            fixture: "table",
+                          })
+                        }
+                      >
+                        {displayed ? "Pindah ke meja" : "Pajang di meja"}
+                      </button>
+                    )}
+                    {!inCabinet &&
+                      (hasCabinet ? (
+                        <button
+                          className="outline-button"
+                          disabled={busy}
+                          onClick={() =>
+                            void send({
+                              type: "display",
+                              id: item.id,
+                              fixture: "cabinet",
+                            })
+                          }
+                        >
+                          {displayed ? "Pindah ke lemari" : "Pajang di lemari"}
+                        </button>
+                      ) : (
+                        <button
+                          className="outline-button"
+                          onClick={() => setPanel("upgrades")}
+                        >
+                          Lihat lemari
+                        </button>
+                      ))}
+                    {displayed && (
+                      <button
+                        className="outline-button"
+                        disabled={busy}
+                        onClick={() =>
+                          void send({ type: "display", id: item.id })
+                        }
+                      >
+                        Pindah ke gudang
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     className={

@@ -1,7 +1,16 @@
 import {
   baseCapacity,
+  displayLayout,
+  pedalCabinet,
+  pedalTableSlots,
   expansions,
-  staff,
+  candidates,
+  activeFinance,
+  scheduledFinance,
+  stockCost,
+  wage,
+  salaryResponse,
+  type SalaryTalk,
   hiringLevel,
   onDuty,
   premises,
@@ -24,6 +33,7 @@ export const BALANCE = {
 };
 export type Location = "QC" | "Gudang" | "Display" | "Rusak" | "Online";
 export interface Item {
+  fixture?: "table" | "cabinet";
   listing?: { due: number; bid?: number };
   used?: boolean;
   id: string;
@@ -38,6 +48,7 @@ export interface Item {
   defective: boolean;
 }
 export interface Order {
+  saving?: number;
   id: string;
   productId: string;
   supplier: string;
@@ -48,6 +59,7 @@ export interface Order {
   defective: boolean;
 }
 export interface Customer {
+  aisle?: number;
   id: string;
   name: string;
   type: string;
@@ -82,6 +94,7 @@ export interface State {
   ledger: Ledger[];
   notifications: string[];
   employees: Employee[];
+  salaryTalks?: Partial<Record<Employee["id"], SalaryTalk>>;
   upgrades: string[];
   sales: number;
   visitors: number;
@@ -287,8 +300,9 @@ function endDay(s: State) {
 function startShift(s: State, e: Employee) {
   const day = Math.floor(s.minute / 1440);
   if (!s.open || !e.scheduled || e.paidDay === day) return;
-  const person = staff.find((p) => p.id === e.id)!;
-  if (s.cash < person.salary) {
+  const person = candidates.find((p) => p.id === e.id)!;
+  const salary = wage(e);
+  if (s.cash < salary) {
     e.scheduled = false;
     note(
       s,
@@ -296,9 +310,9 @@ function startShift(s: State, e: Employee) {
     );
     return;
   }
-  spend(s, person.salary);
+  spend(s, salary);
   e.paidDay = day;
-  record(s, `Gaji ${person.name} · ${person.role}`, -person.salary, "expense");
+  record(s, `Gaji ${person.name} · ${person.role}`, -salary, "expense");
 }
 function openStore(s: State) {
   if (s.open) return;
@@ -354,6 +368,9 @@ export function advance(s: State, minutes: number) {
         ? stock[Math.floor(rng(s) * stock.length)].productId
         : undefined);
     s.customers.push({
+      aisle: [0, 1, 2].find(
+        (n) => !s.customers.some((c, i) => (c.aisle ?? i) === n),
+      ),
       id: crypto.randomUUID(),
       name: ["Raka", "Nadia", "Dimas", "Alya", "Bagas", "Sinta"][n % 6],
       type: used ? "Penjual barang bekas" : types[buyerIndex],
@@ -460,12 +477,17 @@ export function applyCommand(previous: State, command: Command): State {
       const supplier = suppliers.find((x) => x.id === command.supplierId);
       if (!p || !supplier) throw Error("Produk atau supplier tidak valid.");
       checkCapacity(s);
-      const cost = Math.round(p.purchasePrice * supplier.multiplier);
+      const cost = stockCost(
+        p.purchasePrice,
+        supplier.multiplier,
+        activeFinance(s),
+      );
       spend(s, cost + supplier.shipping);
       s.orders.push({
         id: crypto.randomUUID(),
         productId: p.id,
         supplier: supplier.name,
+        saving: Math.round(p.purchasePrice * supplier.multiplier) - cost,
         cost,
         shipping: supplier.shipping,
         arrival: s.minute + supplier.minutes,
@@ -585,6 +607,7 @@ export function applyCommand(previous: State, command: Command): State {
         if (!i.checked || i.defective || i.listing)
           throw Error("Pilih stok siap jual.");
         i.location = "Online";
+        delete i.fixture;
         i.listing = { due: s.minute + 15 };
         note(s, "Iklan aktif di Tokopaedi.");
       } else {
@@ -617,15 +640,44 @@ export function applyCommand(previous: State, command: Command): State {
       if (i.listing) throw Error("Tarik iklan terlebih dahulu.");
       if (!i.checked || i.defective)
         throw Error("Selesaikan QC dan perbaikan terlebih dahulu.");
-      if (i.location === "Display") {
+      if (i.location === "Display" && command.fixture === undefined) {
         i.location = "Gudang";
+        delete i.fixture;
         break;
       }
-      if (
-        s.inventory.filter((x) => x.location === "Display").length >=
-        premises(s).display
-      )
-        throw Error("Rak penuh. Tambah rak di menu upgrade.");
+      const layout = displayLayout(s);
+      const product = catalog.find((p) => p.id === i.productId)!;
+      if (product.category === "Efek") {
+        const owned = s.upgrades.includes(pedalCabinet.id);
+        const target =
+          command.fixture ??
+          (owned && layout.table.length >= pedalTableSlots
+            ? "cabinet"
+            : "table");
+        if (target !== "cabinet" && target !== "table")
+          throw Error("Tempat pajang tidak tersedia.");
+        if (target === "cabinet" && !owned)
+          throw Error("Beli lemari pedal di menu Upgrade.");
+        const limit =
+          target === "cabinet" ? pedalCabinet.slots : pedalTableSlots;
+        if (layout[target].filter((x) => x.id !== i.id).length >= limit)
+          throw Error(
+            target === "cabinet"
+              ? "Lemari pedal penuh."
+              : owned
+                ? "Meja pedal penuh."
+                : "Meja penuh. Beli lemari pedal di menu Upgrade.",
+          );
+        i.fixture = target;
+      } else {
+        if (command.fixture !== undefined)
+          throw Error("Tempat ini khusus pedal.");
+        if (
+          layout.guitars.length + layout.accessories.length >=
+          premises(s).display
+        )
+          throw Error("Rak penuh. Tambah rak di menu upgrade.");
+      }
       i.location = "Display";
       s.tutorial = Math.max(s.tutorial, 4);
       note(s, "Produk dipajang. Pelanggan sekarang bisa melihatnya.");
@@ -676,16 +728,32 @@ export function applyCommand(previous: State, command: Command): State {
       s.customers = s.customers.filter((c) => c.id !== command.id);
       note(s, "Tawaran ditolak dengan sopan.");
       break;
+    case "bidSalary":
     case "hire":
     case "schedule": {
       if (level(s) < hiringLevel)
         throw Error("Rekrutmen dibuka pada level 10.");
-      const person = staff.find((p) => p.id === command.id);
+      const person = candidates.find((p) => p.id === command.id);
       if (!person) throw Error("Karyawan tidak ditemukan.");
+      const manager = scheduledFinance(s);
       let employee = s.employees.find((e) => e.id === person.id);
+      const talks = (s.salaryTalks ??= {});
+      if (command.type === "bidSalary") {
+        if (employee) throw Error("Karyawan sudah direkrut.");
+        talks[person.id] = salaryResponse(
+          person,
+          Number(command.price),
+          talks[person.id],
+        );
+        break;
+      }
       if (command.type === "hire") {
         if (employee) throw Error("Karyawan sudah direkrut.");
-        employee = { id: person.id, scheduled: true };
+        const salary = talks[person.id]?.quote ?? person.salary;
+        if (command.price !== undefined && command.price !== salary)
+          throw Error("Tawaran gaji berubah. Periksa kembali.");
+        delete talks[person.id];
+        employee = { id: person.id, scheduled: true, salary };
         s.employees.push(employee);
       } else {
         if (!employee || typeof command.active !== "boolean")
@@ -694,8 +762,19 @@ export function applyCommand(previous: State, command: Command): State {
       }
       if (
         employee.scheduled &&
+        person.id.startsWith("finance-") &&
+        manager &&
+        manager.id !== person.id
+      )
+        throw Error(
+          "Liburkan " +
+            manager.name +
+            " sebelum menjadwalkan staf keuangan lain.",
+        );
+      if (
+        employee.scheduled &&
         employee.paidDay !== Math.floor(s.minute / 1440) &&
-        s.cash < person.salary
+        s.cash < wage(employee)
       )
         throw Error("Kas tidak cukup untuk membayar gaji.");
       startShift(s, employee);
@@ -718,6 +797,19 @@ export function applyCommand(previous: State, command: Command): State {
         note(
           s,
           `Luas toko sekarang ${premises(s).area} m². Display +6, gudang +10.`,
+        );
+        break;
+      }
+      if (
+        command.id === pedalCabinet.id &&
+        !s.upgrades.includes(pedalCabinet.id)
+      ) {
+        spend(s, pedalCabinet.price);
+        s.upgrades.push(pedalCabinet.id);
+        record(s, pedalCabinet.name, -pedalCabinet.price, "expense");
+        note(
+          s,
+          "Lemari terpasang. Pilih pedal di Inventori untuk mengisi lemari.",
         );
         break;
       }

@@ -1,0 +1,121 @@
+// Floor-space ambient occlusion. Approximate static furniture with its bounds,
+// sampling only the texels close enough to be shaded by that object.
+export type Blocker = {
+  left: number;
+  right: number;
+  back: number;
+  front: number;
+  height: number;
+};
+export function floorLightmap(
+  extra: number,
+  blockers: Blocker[],
+  projected: boolean,
+) {
+  const width = 11 + extra,
+    depth = 8.8;
+  const w = Math.round(width * 24),
+    h = Math.round(depth * 24);
+  const pixels = new Uint8Array(w * h * 4);
+  for (const b of blockers) {
+    const reach = Math.min(0.85, b.height + 0.16);
+    const dx = projected ? b.height / 3 : 0,
+      dz = projected ? (-b.height * 7) / 12 : 0;
+    const firstX = Math.max(
+      0,
+      Math.floor(((b.left + 5.5 - reach) * w) / width),
+    );
+    const lastX = Math.min(
+      w,
+      Math.ceil(((b.right + 5.5 + reach + dx) * w) / width),
+    );
+    const firstY = Math.max(
+      0,
+      Math.floor(((depth / 2 - b.front - reach) * h) / depth),
+    );
+    const lastY = Math.min(
+      h,
+      Math.ceil(((depth / 2 - b.back + reach - dz) * h) / depth),
+    );
+    for (let row = firstY; row < lastY; row++) {
+      const z = depth / 2 - ((row + 0.5) * depth) / h;
+      for (let col = firstX; col < lastX; col++) {
+        const x = ((col + 0.5) * width) / w - 5.5;
+        const u = Math.max(b.left - x, 0, x - b.right);
+        const v = Math.max(b.back - z, 0, z - b.front);
+        const distance = Math.sqrt(u * u + v * v);
+        const occlusion = Math.max(0, 1 - distance / reach) ** 3;
+        let shade = 0.48 * occlusion;
+        if (projected) {
+          // Sweep the footprint away from the key light. The penumbra
+          // widens as the projecting surface rises above the floor.
+          const t = Math.min(
+            1,
+            Math.max(0, (x - b.right) / dx, (z - b.back) / dz),
+          );
+          const gap = Math.max(
+            0,
+            b.left + dx * t - x,
+            z - b.front - dz * t,
+            x - b.right - dx * t,
+            b.back + dz * t - z,
+          );
+          const shadow = Math.max(0, 1 - gap / (0.1 + 0.14 * t));
+          shade += 0.18 * shadow * (1 - shade);
+        }
+        const i = (row * w + col) * 4;
+        pixels[i] = 40;
+        pixels[i + 1] = 26;
+        pixels[i + 2] = 18;
+        pixels[i + 3] = Math.max(pixels[i + 3], Math.round(shade * 255));
+      }
+    }
+  }
+  return { pixels, w, h };
+}
+
+export function graphicsProfile(
+  mobile: boolean,
+  quality: "Rendah" | "Sedang" | "Tinggi",
+  step: number,
+) {
+  const high = quality === "Tinggi";
+  const light = quality === "Rendah" || (mobile && step >= 1);
+  return {
+    dynamic: !light && (!mobile || high),
+    // Lower effect costs before reducing the main view. Never undersample CSS pixels.
+    dpr: mobile
+      ? Math.max(
+          1.25,
+          (high ? 2.5 : quality === "Sedang" ? 2 : 1.5) - step * 0.5,
+        )
+      : high
+        ? 2
+        : light
+          ? 1
+          : 1.5,
+    mapSize: mobile ? 768 : high ? 2048 : 1024,
+    lamps: !light,
+  };
+}
+
+// Count sustained slow frames, ignoring tab switches and loading stalls.
+export function frameMonitor() {
+  let seconds = 0,
+    frames = 0,
+    slowWindows = 0;
+  return (dt: number) => {
+    if (dt <= 0 || dt > 0.5) {
+      seconds = frames = slowWindows = 0;
+      return false;
+    }
+    seconds += dt;
+    frames++;
+    if (seconds < 2) return false;
+    slowWindows = frames / seconds < 27 ? slowWindows + 1 : 0;
+    frames = seconds = 0;
+    if (slowWindows < 2) return false;
+    slowWindows = 0;
+    return true;
+  };
+}

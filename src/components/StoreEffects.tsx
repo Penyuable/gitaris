@@ -1,0 +1,217 @@
+"use client";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useLayoutEffect, useMemo } from "react";
+import * as T from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+
+// Bake studio highlights once for glossy finishes, including the product viewer.
+export function StudioReflections() {
+  const { scene, gl, invalidate } = useThree();
+  useLayoutEffect(() => {
+    if (
+      !gl.extensions.has("EXT_color_buffer_float") &&
+      !gl.extensions.has("EXT_color_buffer_half_float")
+    )
+      return;
+    const generator = new T.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const target = generator.fromScene(room, 0.02, 0.1, 100, { size: 64 });
+    room.dispose();
+    generator.dispose();
+    const previous = scene.environment,
+      intensity = scene.environmentIntensity;
+    scene.environment = target.texture;
+    scene.environmentIntensity = 0.26;
+    invalidate();
+    return () => {
+      scene.environment = previous;
+      scene.environmentIntensity = intensity;
+      target.dispose();
+    };
+  }, [scene, gl, invalidate]);
+  return null;
+}
+
+// A separate, small mirror render keeps the main view sharp. The transparent
+// finish leaves the wood grain and the floor occlusion visible underneath.
+export function FloorReflection({
+  extra,
+  compact,
+  light,
+}: {
+  extra: number;
+  compact: boolean;
+  light: boolean;
+}) {
+  const mirror = useMemo(() => {
+    const resolution = light ? 128 : compact ? 256 : 512;
+    const surface = new Reflector(new T.PlaneGeometry(11 + extra, 8.8), {
+      textureWidth: resolution,
+      textureHeight: resolution,
+      multisample: 0,
+      clipBias: 0.001,
+      shader: {
+        uniforms: {
+          color: { value: null },
+          textureMatrix: { value: null },
+          tDiffuse: { value: null },
+        },
+        vertexShader: `uniform mat4 textureMatrix;
+ varying vec4 projected;
+ void main(){
+ projected=textureMatrix*vec4(position,1.);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`,
+        fragmentShader: `uniform sampler2D tDiffuse;
+ varying vec4 projected;
+ void main(){
+ vec2 uv=projected.xy/projected.w;
+ vec2 d=vec2(.002,.004);
+ vec3 c=texture2D(tDiffuse,uv).rgb*.4;
+ c+=.15*(texture2D(tDiffuse,uv+d).rgb+texture2D(tDiffuse,uv-d).rgb+
+ texture2D(tDiffuse,uv+vec2(-d.x,d.y)).rgb+texture2D(tDiffuse,uv+vec2(d.x,-d.y)).rgb);
+ gl_FragColor=vec4(c,.22);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }`,
+      },
+    });
+    surface.getRenderTarget().texture.type = T.UnsignedByteType;
+    const mat = surface.material as T.ShaderMaterial;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    surface.renderOrder = -1;
+    const draw = surface.onBeforeRender;
+    let last = -Infinity;
+    surface.onBeforeRender = function (...args) {
+      const now = performance.now();
+      if (now - last < (light ? 125 : compact ? 65 : 33)) return;
+      last = now;
+      draw.apply(this, args);
+    };
+    return surface;
+  }, [extra, compact, light]);
+  useLayoutEffect(
+    () => () => {
+      mirror.geometry.dispose();
+      mirror.dispose();
+    },
+    [mirror],
+  );
+  return (
+    <primitive
+      object={mirror}
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[extra / 2, 0.025, 0]}
+    />
+  );
+}
+
+const vertexShader = `varying vec2 tex;
+void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+
+// Extract and blur highlights at reduced resolution. Composite only the glow
+// over the antialiased framebuffer, leaving text and base geometry untouched.
+function makeBloom(width: number, height: number, compact: boolean) {
+  const frame = new T.FramebufferTexture(width, height);
+  frame.minFilter = frame.magFilter = T.LinearFilter;
+  const scale = Math.min(1, (compact ? 320 : 540) / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale)),
+    h = Math.max(1, Math.round(height * scale));
+  const a = new T.WebGLRenderTarget(w, h, { depthBuffer: false });
+  const b = a.clone();
+  const shader = (input: T.Texture, body: string, add = false) =>
+    new T.ShaderMaterial({
+      uniforms: {
+        source: { value: input },
+        pixel: { value: new T.Vector2(1 / w, 1 / h) },
+      },
+      vertexShader,
+      fragmentShader: `uniform sampler2D source;uniform vec2 pixel;varying vec2 tex;
+ void main(){${body}}`,
+      depthTest: false,
+      depthWrite: false,
+      transparent: add,
+      blending: add ? T.AdditiveBlending : T.NoBlending,
+    });
+  const extract = shader(
+    frame,
+    `vec3 c=texture2D(source,tex).rgb;
+ float light=dot(c,vec3(.25,.65,.10));
+ gl_FragColor=vec4(c*vec3(1.,.86,.59)*smoothstep(.916,.975,light),1.);`,
+  );
+  const blur = (horizontal: boolean) =>
+    shader(
+      horizontal ? a.texture : b.texture,
+      `
+ vec2 d=pixel*${horizontal ? "vec2(1.,0.)" : "vec2(0.,1.)"};
+ vec3 c=texture2D(source,tex).rgb*.227;
+ c+=(texture2D(source,tex+d*1.385).rgb+texture2D(source,tex-d*1.385).rgb)*.316;
+ c+=(texture2D(source,tex+d*3.231).rgb+texture2D(source,tex-d*3.231).rgb)*.0705;
+ gl_FragColor=vec4(c,1.);`,
+    );
+  const horizontal = blur(true),
+    vertical = blur(false);
+  const overlay = shader(
+    a.texture,
+    `gl_FragColor=vec4(texture2D(source,tex).rgb*.72,1.);`,
+    true,
+  );
+  const quad = new FullScreenQuad(extract);
+  return {
+    draw(gl: T.WebGLRenderer) {
+      gl.copyFramebufferToTexture(frame);
+      const auto = gl.autoClear;
+      gl.autoClear = false;
+      try {
+        gl.setRenderTarget(a);
+        quad.material = extract;
+        quad.render(gl);
+        gl.setRenderTarget(b);
+        quad.material = horizontal;
+        quad.render(gl);
+        gl.setRenderTarget(a);
+        quad.material = vertical;
+        quad.render(gl);
+        gl.setRenderTarget(null);
+        quad.material = overlay;
+        quad.render(gl);
+      } finally {
+        gl.autoClear = auto;
+        gl.setRenderTarget(null);
+      }
+    },
+    dispose() {
+      for (const resource of [
+        frame,
+        a,
+        b,
+        extract,
+        horizontal,
+        vertical,
+        overlay,
+        quad,
+      ])
+        resource.dispose();
+    },
+  };
+}
+
+export function Bloom({ compact }: { compact: boolean }) {
+  const { gl, size, viewport } = useThree();
+  const width = Math.floor(size.width * viewport.dpr),
+    height = Math.floor(size.height * viewport.dpr);
+  const effect = useMemo(
+    () => makeBloom(width, height, compact),
+    [width, height, compact],
+  );
+  useLayoutEffect(() => () => effect.dispose(), [effect]);
+  useFrame(({ scene, camera }) => {
+    gl.render(scene, camera);
+    if (gl.domElement.width === width && gl.domElement.height === height)
+      effect.draw(gl);
+  }, 1);
+  return null;
+}

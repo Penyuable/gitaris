@@ -14,6 +14,7 @@ const titles = {
   qc: "Quality control",
   customers: "Pelanggan & kasir",
   finance: "Keuangan toko",
+  team: "Tim & rekrutmen",
   upgrades: "Kembangkan toko",
   help: "Panduan bermain",
   pause: "Permainan dijeda",

@@ -1,20 +1,88 @@
 "use client";
-import { ShoppingBag,Truck,CheckCheck,MessageCircle } from "lucide-react";
+import { ShoppingBag, Truck, CheckCheck, MessageCircle } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, OrbitControls, RoundedBox } from "@react-three/drei";
-import { Suspense, useEffect, useRef, useState, useMemo } from "react";
+import { OrbitControls, RoundedBox } from "@react-three/drei";
+import {
+  Suspense,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
 import * as THREE from "three";
 import { useGame, type Panel } from "@/stores/game";
-import { staff, onDuty, premises } from "@/game/business";
+import {
+  candidates,
+  onDuty,
+  premises,
+  displayLayout,
+  pedalCabinet,
+} from "@/game/business";
 import { catalog } from "@/game/catalog";
 import { createLabelProjector } from "./scene-label";
 import TouchControls, { type Stick } from "./TouchControls";
 import { useMobile } from "./useMobile";
 import { groundMotion, stationAt, stationNames } from "@/game/mobile";
+import {
+  FloorOcclusion,
+  SoftShadow,
+  AdaptiveResolution,
+} from "./StoreLighting";
+import { Bloom, StudioReflections, FloorReflection } from "./StoreEffects";
+import { graphicsProfile } from "@/game/store-lighting";
+import {
+  routes,
+  visitorRoutes,
+  startWalk,
+  walk,
+  type Route,
+} from "@/game/patrol";
 import { Instrument } from "./Instrument";
 import StoreSign from "./StoreSign";
 import StoreDecorations from "./StoreDecorations";
 import { defaultAppearance, storeStyles } from "@/game/customization";
+
+// All parallel planks share a single draw call, including their color variations.
+function Planks({
+  count,
+  origin,
+  size,
+  spacing,
+  colors,
+}: {
+  count: number;
+  origin: [number, number, number];
+  size: [number, number, number];
+  spacing: number;
+  colors: readonly string[];
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const palette = colors.join("|");
+  useLayoutEffect(() => {
+    const mesh = ref.current!;
+    const matrix = new THREE.Matrix4();
+    const shades = palette.split("|").map((c) => new THREE.Color(c));
+    for (let i = 0; i < count; i++) {
+      mesh.setMatrixAt(i, matrix.makeTranslation(i * spacing, 0, 0));
+      mesh.setColorAt(i, shades[i % shades.length]);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor!.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [count, spacing, palette]);
+  return (
+    <instancedMesh
+      ref={ref}
+      position={origin}
+      args={[undefined, undefined, count]}
+      receiveShadow
+    >
+      <boxGeometry args={size} />
+      <meshStandardMaterial roughness={0.78} />
+    </instancedMesh>
+  );
+}
 
 function Box({
   p,
@@ -29,12 +97,19 @@ function Box({
   r?: number;
   rotation?: [number, number, number];
 }) {
+  if (!r)
+    return (
+      <mesh position={p} castShadow receiveShadow {...props}>
+        <boxGeometry args={s} />
+        <meshStandardMaterial color={c} roughness={0.78} />
+      </mesh>
+    );
   return (
     <RoundedBox
       position={p}
       args={s}
-      radius={r || 0.015}
-      smoothness={2}
+      radius={r}
+      smoothness={1}
       castShadow
       receiveShadow
       {...props}
@@ -60,7 +135,7 @@ const stations = [
     id: "orders",
     label: "Pengiriman",
     icon: "↙",
-    position: new THREE.Vector3(4.4, 1.9, 2.6),
+    position: new THREE.Vector3(4.95, 0.98, 3.28),
   },
 ] as const;
 type Labels = Map<string, HTMLDivElement>;
@@ -70,7 +145,8 @@ type OverlayProps = {
   setNear: (station: ReturnType<typeof stationAt>) => void;
 };
 function Person({
-  position,
+  position = [0, 0, 0],
+  route,
   color = "#657b5c",
   player = false,
   employee = false,
@@ -80,7 +156,8 @@ function Person({
   stick,
   setNear,
 }: {
-  position: [number, number, number];
+  position?: [number, number, number];
+  route?: Route;
   color?: string;
   player?: boolean;
   employee?: boolean;
@@ -93,11 +170,22 @@ function Person({
   const group = useRef<THREE.Group>(null);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
+  const armL = useRef<THREE.Group>(null),
+    armR = useRef<THREE.Group>(null);
+  const [patrol] = useState(() =>
+    route
+      ? {
+          path: route,
+          walker: startWalk(route),
+          speed: employee ? 1.16 : 0.84 + index * 0.09,
+        }
+      : null,
+  );
   const keys = useRef(new Set<string>());
   const pos = useRef(new THREE.Vector3(...position));
   const near = useRef("");
   const project = useMemo(createLabelProjector, []);
-  const compact=useMobile();
+  const compact = useMobile();
   const panel = useGame((s) => s.panel);
   const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const hasBench = useGame((s) =>
@@ -196,16 +284,11 @@ function Person({
       }
       target.current.set(pos.current.x * 0.16, 0.7, pos.current.z * 0.14);
       if (camera.userData.follow) camera.lookAt(target.current);
-    } else if (employee) {
-      group.current.rotation.y = paused
-        ? 0
-        : Math.sin(clock.elapsedTime * 0.8) * 0.18;
-    } else if (!paused) {
-      const t = clock.elapsedTime * 0.25 + index * 2;
-      group.current.position.x = position[0] + Math.sin(t) * 0.6;
-      group.current.position.z = position[2] + Math.cos(t) * 0.5;
-      group.current.rotation.y = Math.sin(t) * 0.7;
-      moving = true;
+    } else if (patrol) {
+      const { walker, path, speed } = patrol;
+      if (!paused && !panel) moving = walk(walker, path, dt, speed);
+      group.current.position.set(walker.x, 0, walker.z);
+      group.current.rotation.y = walker.yaw;
     }
     if (labelId && !panel)
       project(
@@ -214,17 +297,23 @@ function Person({
         size,
         group.current.position,
         2.1,
-        player ? 18 : 17,compact,
+        player ? 18 : 17,
+        compact,
       );
     if (left.current && right.current) {
       left.current.rotation.x = moving
-        ? Math.sin(clock.elapsedTime * 8) * 0.35
+        ? Math.sin(patrol?.walker.stride ?? clock.elapsedTime * 8) * 0.35
         : 0;
       right.current.rotation.x = -left.current.rotation.x;
+      if (armL.current && armR.current) {
+        armL.current.rotation.x = right.current.rotation.x * 0.8;
+        armR.current.rotation.x = left.current.rotation.x * 0.8;
+      }
     }
   });
   return (
-    <group ref={group} position={position}>
+    <group ref={group} position={position} userData={{ moving: true }}>
+      <SoftShadow width={1.32} depth={1.04} opacity={0.54} y={0.066} />
       <Box p={[0, 0.98, 0]} s={[0.42, 0.56, 0.29]} c={color} r={0.09} />
       <mesh position={[0, 1.48, 0]} castShadow>
         <sphereGeometry args={[0.22, 12, 10]} />
@@ -234,8 +323,12 @@ function Person({
         <sphereGeometry args={[0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color={player ? "#3d342d" : "#4e3c30"} />
       </mesh>
-      <Box p={[-0.29, 0.98, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
-      <Box p={[0.29, 0.98, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
+      <group ref={armL} position={[-0.29, 1.19, 0]}>
+        <Box p={[0, -0.21, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
+      </group>
+      <group ref={armR} position={[0.29, 1.19, 0]}>
+        <Box p={[0, -0.21, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
+      </group>
       <group ref={left} position={[-0.12, 0.72, 0]}>
         <Box p={[0, -0.27, 0]} s={[0.17, 0.55, 0.19]} c="#424945" />
         <Box p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
@@ -266,7 +359,15 @@ function Hotspot({
       onClick={() => useGame.getState().setPanel(panel)}
     >
       <span>{icon}</span>
-      {panel==="market"?<ShoppingBag/>:panel==="qc"?<CheckCheck/>:panel==="orders"?<Truck/>:<MessageCircle/>}
+      {panel === "market" ? (
+        <ShoppingBag />
+      ) : panel === "qc" ? (
+        <CheckCheck />
+      ) : panel === "orders" ? (
+        <Truck />
+      ) : (
+        <MessageCircle />
+      )}
       <em>{label}</em>
       <b>↗</b>
     </button>
@@ -299,13 +400,27 @@ function Plant({ position }: { position: [number, number, number] }) {
     </group>
   );
 }
-function Room({ labels, setNear, stick }: OverlayProps) {
+function Room({
+  labels,
+  setNear,
+  stick,
+  dynamic,
+  lamps,
+}: OverlayProps & { dynamic: boolean; lamps: boolean }) {
   const project = useMemo(createLabelProjector, []);
-  const compact=useMobile();
+  const compact = useMobile();
   useFrame(({ camera, size }) => {
     if (useGame.getState().panel) return;
     for (const station of stations)
-      project(labels.get(station.id), camera, size, station.position,0,17,compact);
+      project(
+        labels.get(station.id),
+        camera,
+        size,
+        station.position,
+        0,
+        17,
+        compact,
+      );
   });
   const game = useGame((s) => s.game)!;
   const appearance = game.appearance ?? defaultAppearance();
@@ -319,9 +434,23 @@ function Room({ labels, setNear, stick }: OverlayProps) {
     [appearance.color],
   );
   const { extra, stages } = premises(game);
-  const display = game.inventory.filter((i) => i.location === "Display");
+  const { guitars, accessories, table, cabinet } = displayLayout(game);
+  // Fit legacy saves with more than six pedals without losing stock.
+  const columns = Math.max(3, Math.ceil(Math.sqrt(table.length * 1.5)));
+  const rows = Math.max(2, Math.ceil(table.length / columns));
+  const pedalScale = Math.min(0.61, 2.1 / columns, 1.25 / rows);
+  const hasRack = game.upgrades.includes("rack");
   return (
     <group>
+      <FloorOcclusion
+        extra={extra}
+        projected={!dynamic}
+        layout={[
+          ...appearance.placedDecorations,
+          ...game.upgrades,
+          Math.min(guitars.length, 4),
+        ].join("|")}
+      />
       <Box
         p={[extra / 2, -0.22, 0]}
         s={[11.6 + extra, 0.42, 9.3]}
@@ -333,14 +462,13 @@ function Room({ labels, setNear, stick }: OverlayProps) {
         s={[11.8 + extra, 0.15, 9.5]}
         c="#e5dcca"
       />
-      {Array.from({ length: 22 + extra * 2 }, (_, i) => (
-        <Box
-          key={i}
-          p={[-5.25 + i * 0.5, 0.005, 0]}
-          s={[0.48, 0.035, 8.8]}
-          c={palette.floor[i % 4]}
-        />
-      ))}
+      <Planks
+        count={22 + extra * 2}
+        origin={[-5.25, 0.005, 0]}
+        size={[0.48, 0.035, 8.8]}
+        spacing={0.5}
+        colors={palette.floor}
+      />
       <Box
         p={[extra / 2, 1.6, -4.4]}
         s={[11.4 + extra, 3.2, 0.16]}
@@ -355,14 +483,17 @@ function Room({ labels, setNear, stick }: OverlayProps) {
       />
       <Box p={[-5.45, 0.13, 0]} s={[0.12, 0.2, 8.7]} c={palette.trim} />
       <Box p={[-1.5, 1.75, -4.26]} s={[6.9, 2.2, 0.13]} c={appearance.color} />
-      {Array.from({ length: 27 }, (_, i) => (
-        <Box
-          key={i}
-          p={[-4.8 + i * 0.25, 1.75, -4.15]}
-          s={[0.035, 2.2, 0.045]}
-          c={slatColor}
-        />
-      ))}
+      <Planks
+        count={27}
+        origin={[-4.8, 1.75, -4.15]}
+        size={[0.035, 2.2, 0.045]}
+        spacing={0.25}
+        colors={[slatColor]}
+      />
+      <mesh position={[-1.5, 0.915, -4.08]}>
+        <boxGeometry args={[6.82, 0.06, 0.065]} />
+        <meshBasicMaterial color="#fff9d8" toneMapped={false} />
+      </mesh>
       <StoreSign kind="wall" name={appearance.name} logo={appearance.logo} />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i}>
@@ -372,7 +503,10 @@ function Room({ labels, setNear, stick }: OverlayProps) {
             c="#4d5142"
           />
           <Instrument
-            product={catalog[[0, 1, 30, 3, 2, 31][i]]}
+            product={
+              (i < 4 ? guitars[4 + i]?.product : undefined) ??
+              catalog[[0, 1, 30, 3, 2, 31][i]]
+            }
             position={[-4.25 + i * 1.06, 1.26, -3.91]}
             scale={0.74}
             rotation={[0, 0, 0]}
@@ -389,7 +523,7 @@ function Room({ labels, setNear, stick }: OverlayProps) {
         />
       ))}
       <Box p={[-5.42, 1.9, -1.6]} s={[0.08, 1.9, 2.4]} c="#a79170" />
-      {[0.8, 1.5, 2.2].map((y) => (
+      {[0.8, 1.5, 2.2].map((y, row) => (
         <group key={y}>
           <Box p={[-5.1, y, -1.6]} s={[0.65, 0.09, 2.5]} c="#8f7659" />
           {[0, 1, 2, 3, 4].map((i) => (
@@ -397,7 +531,10 @@ function Room({ labels, setNear, stick }: OverlayProps) {
               key={i}
               p={[-5.08, y + 0.16, -2.5 + i * 0.44]}
               s={[0.3, 0.25, 0.27]}
-              c={["#797e65", "#c7b283", "#ad8064"][i % 3]}
+              c={
+                accessories[row * 5 + i]?.product.color ??
+                ["#797e65", "#c7b283", "#ad8064"][i % 3]
+              }
             />
           ))}
         </group>
@@ -415,21 +552,61 @@ function Room({ labels, setNear, stick }: OverlayProps) {
       <Box p={[-4.2, 1.28, 1.9]} s={[0.65, 0.04, 0.25]} c="#4d5448" />
       <Box p={[-3, 1.35, 1.8]} s={[0.4, 0.23, 0.35]} c="#465043" />
       <StoreSign kind="counter" name={appearance.name} logo={appearance.logo} />
-      <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c={palette.wood} />
+
       <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c={palette.top} />
-      {[12, 14, 16, 13, 17, 19].map((index, i) => (
+      {table.map((item, i) => (
         <Instrument
-          key={index}
-          product={catalog[index]}
+          key={item.id}
+          product={item.product}
           position={[
-            -0.2 + (i % 3) * 0.67,
-            1.26,
-            -0.38 + Math.floor(i / 3) * 0.55,
+            0.5 + (((i % columns) + 0.5) / columns - 0.5) * 2.18,
+            1.135 + 0.204 * pedalScale,
+            -0.1 + ((Math.floor(i / columns) + 0.5) / rows - 0.5) * 1.1,
           ]}
           rotation={[-Math.PI / 2, 0, 0]}
-          scale={0.56}
+          scale={pedalScale}
         />
       ))}
+      {game.upgrades.includes(pedalCabinet.id) ? (
+        <group position={[0.5, 0, -0.1]}>
+          <Box p={[0, 0.52, -0.22]} s={[2.15, 1, 0.61]} c={palette.trim} />
+          <Box p={[0, 0.075, 0]} s={[2.15, 0.11, 1.05]} c={palette.wood} />
+          {[-1.04, 1.04].map((x) => (
+            <Box
+              key={x}
+              p={[x, 0.55, 0]}
+              s={[0.07, 0.93, 1.05]}
+              c={palette.wood}
+            />
+          ))}
+          <Box p={[0, 0.56, 0.285]} s={[2.05, 0.045, 0.48]} c={palette.top} />
+          {cabinet.map((unit, i) => (
+            <Instrument
+              key={unit.id}
+              product={unit.product}
+              position={[
+                ((i % 3) - 1) * 0.65,
+                0.79 - Math.floor(i / 3) * 0.45,
+                0.345,
+              ]}
+              rotation={[-0.55, 0, 0]}
+              scale={0.45}
+            />
+          ))}
+          <mesh position={[0, 0.56, 0.525]}>
+            <planeGeometry args={[2.02, 0.88]} />
+            <meshStandardMaterial
+              transparent
+              opacity={0.13}
+              depthWrite={false}
+              color="#bce6df"
+              roughness={0.09}
+            />
+          </mesh>
+        </group>
+      ) : (
+        <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c={palette.wood} />
+      )}
       <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c={palette.wood} />
       <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c={palette.top} />
       <Instrument
@@ -443,15 +620,15 @@ function Room({ labels, setNear, stick }: OverlayProps) {
         scale={0.65}
       />
       <Box p={[4.3, 0.55, -4.1]} s={[1.8, 1, 0.45]} c="#a3977c" />
-      {display.slice(0, 4).map((item, i) => (
+      {guitars.slice(0, 4).map((item, i) => (
         <group key={item.id} position={[2.6 + i * 0.75, 0, 0.6]}>
           <Box p={[0, 0.1, 0]} s={[0.5, 0.1, 0.55]} c="#414b3e" />
           <Box p={[0, 0.65, -0.12]} s={[0.045, 1.2, 0.045]} c="#414b3e" />
           <Instrument
-            product={catalog.find((p) => p.id === item.productId)!}
-            position={[0, 0.6, 0]}
+            product={item.product}
+            position={[0, 0.455, 0]}
             scale={0.65}
-            rotation={[0, -0.35, 0.05]}
+            rotation={[0, 0.32, 0.05]}
           />
         </group>
       ))}
@@ -491,23 +668,33 @@ function Room({ labels, setNear, stick }: OverlayProps) {
               side={THREE.DoubleSide}
             />
           </mesh>
-          <pointLight
-            color="#ffe1ab"
-            intensity={5}
-            distance={7}
-            position={[0, -0.2, 0]}
-          />
+          <mesh position={[0, -0.17, 0]}>
+            <cylinderGeometry args={[0.38, 0.32, 0.105, 24]} />
+            <meshBasicMaterial color="#fffbd8" toneMapped={false} />
+          </mesh>
+          {lamps && (
+            <pointLight
+              color="#ffe1ab"
+              intensity={5}
+              distance={7}
+              position={[0, -0.2, 0]}
+            />
+          )}
         </group>
       ))}
       <StoreDecorations appearance={appearance} />
-      {staff
+      {candidates
         .filter((p) => onDuty(game, p.id))
         .map((p) => (
           <Person
             key={p.id}
             employee
-            position={[...p.position]}
-            color={appearance.color}
+            route={
+              p.id === "receiving" || p.id === "quality" || p.id === "sales"
+                ? routes[p.id]
+                : routes.finance
+            }
+            color={p.id.startsWith("finance-") ? "#455978" : appearance.color}
           />
         ))}
       {Array.from({ length: stages }, (_, stage) => {
@@ -526,12 +713,12 @@ function Room({ labels, setNear, stick }: OverlayProps) {
                 <Box p={[0, 0.76, 0]} s={[2.9, 0.08, 0.93]} c={palette.top} />
                 {[-0.9, 0, 0.9].map((offset, i) => {
                   const index = stage * 6 + row * 3 + i;
-                  const unit = display[4 + index];
+                  const unit = guitars[8 + (hasRack ? 6 : 0) + index];
                   return (
                     <Instrument
                       key={i}
                       product={
-                        catalog.find((p) => p.id === unit?.productId) ??
+                        unit?.product ??
                         catalog[[0, 1, 30, 3, 2, 31][index % 6]]
                       }
                       position={[offset, 1.19, 0]}
@@ -559,20 +746,20 @@ function Room({ labels, setNear, stick }: OverlayProps) {
           key={c.id}
           labels={labels}
           labelId={c.id}
-          position={[-2 + i * 1.9, 0, -1.2 + i * 0.4]}
+          route={visitorRoutes[c.aisle ?? i]}
           index={i}
-          color={["#7f9d94", "#ad7d65", "#8891a4"][i]}
+          color={["#7f9d94", "#ad7d65", "#8891a4"][c.aisle ?? i]}
         />
       ))}
-      {game.upgrades.includes("rack") && (
+      {hasRack && (
         <>
-          <Box p={[2, 0.35, 3.4]} s={[2, 0.6, 0.5]} c="#8b785b" />
-          {[0, 1, 2].map((i) => (
+          <Box p={[2.42, 0.35, 3.4]} s={[2.55, 0.6, 0.5]} c={palette.wood} />
+          {guitars.slice(8, 14).map((item, i) => (
             <Instrument
-              key={i}
-              position={[1.3 + i * 0.65, 0.9, 3.4]}
-              scale={0.55}
-              product={catalog[i + 3]}
+              key={item.id}
+              position={[1.37 + i * 0.42, 0.89, 3.4]}
+              scale={0.5}
+              product={item.product}
             />
           ))}
         </>
@@ -604,26 +791,40 @@ export default function StoreScene() {
     };
   }
   const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
+  const bloom = useGame((s) => s.bloom);
   const quality = useGame((s) => s.quality);
+  const [step, setStep] = useState(0);
+  useEffect(() => setStep(0), [quality, mobile]);
+  const profile = graphicsProfile(mobile, quality, step);
   const panel = useGame((s) => s.panel);
   return (
     <>
       <Canvas
-        shadows={quality !== "Rendah" && (!mobile || quality === "Tinggi")}
-        dpr={quality === "Tinggi" ? [1, 2] : mobile ? 1 : [1, 1.3]}
+        shadows={profile.dynamic}
+        frameloop={panel ? "demand" : "always"}
+        dpr={profile.dpr}
         camera={{ position: [13, 12, 17], fov: 36 }}
-        gl={{ antialias: true, alpha: true }}
+        gl={{ antialias: true, alpha: false }}
       >
+        {mobile && !panel && step < 2 && (
+          <AdaptiveResolution
+            reduce={() => setStep((n) => Math.min(2, n + 1))}
+          />
+        )}
+        <StudioReflections />
+        {bloom && <Bloom compact={mobile} />}
         <Framing mobile={mobile} extra={extra} />
         <color attach="background" args={["#e9e6dc"]} />
         <fog attach="fog" args={["#e9e6dc", 35, 65]} />
-        <ambientLight intensity={1.5} />
-        <hemisphereLight args={["#fff1d5", "#a0a58d", 1.5]} />
+        <ambientLight intensity={profile.lamps ? 0.52 : 0.72} />
+        <hemisphereLight args={["#fff1d5", "#a0a58d", 1.42]} />
         <directionalLight
           position={[-4, 12, 7]}
-          intensity={3}
-          castShadow
-          shadow-mapSize={quality === "Tinggi" ? [2048, 2048] : [1024, 1024]}
+          intensity={2.65}
+          castShadow={profile.dynamic}
+          shadow-mapSize={[profile.mapSize, profile.mapSize]}
+          shadow-normalBias={0.025}
+          shadow-camera-far={34}
           shadow-camera-left={-12}
           shadow-camera-right={12}
           shadow-camera-top={12}
@@ -631,17 +832,26 @@ export default function StoreScene() {
           shadow-bias={-0.001}
         />
         <Suspense fallback={null}>
-          <Room labels={labels} setNear={setNear} stick={stick} />
-          {(!mobile || quality === "Tinggi") && (
-            <ContactShadows
-              position={[0, -0.51, 0]}
-              opacity={0.28}
-              scale={24 + extra * 2}
-              blur={2.7}
-              far={8}
-              resolution={256}
+          <FloorReflection
+            extra={extra}
+            compact={mobile}
+            light={!profile.lamps}
+          />
+          <Room
+            labels={labels}
+            setNear={setNear}
+            stick={stick}
+            dynamic={profile.dynamic}
+            lamps={profile.lamps}
+          />
+          <group position={[extra / 2, 0, 0]}>
+            <SoftShadow
+              width={23 + extra}
+              depth={18}
+              y={-0.52}
+              opacity={0.35}
             />
-          )}
+          </group>
         </Suspense>
         <OrbitControls
           makeDefault

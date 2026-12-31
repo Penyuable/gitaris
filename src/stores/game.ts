@@ -9,6 +9,7 @@ export type Panel =
   | "qc"
   | "customers"
   | "finance"
+  | "team"
   | "upgrades"
   | "help"
   | "pause"
@@ -24,6 +25,8 @@ interface Store {
   error: string;
   mode: string;
   paused: boolean;
+  bloom: boolean;
+  setBloom: (value: boolean) => void;
   quality: "Rendah" | "Sedang" | "Tinggi";
   setPanel: (p: Panel) => void;
   setQuality: (q: Store["quality"]) => void;
@@ -45,6 +48,15 @@ export const useGame = create<Store>((set, get) => ({
   error: "",
   mode: "Lokal",
   paused: false,
+  bloom: false,
+  setBloom: (bloom) => {
+    set({ bloom });
+    try {
+      localStorage.setItem("senar.bloom", bloom ? "1" : "0");
+    } catch {
+      /* Storage can be unavailable in private browsing. */
+    }
+  },
   quality: "Sedang",
   setQuality: (quality) => set({ quality }),
   setPanel: (panel) => {

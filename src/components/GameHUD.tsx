@@ -379,14 +379,6 @@ export default function GameHUD() {
           )}
         </div>
       )}
-      <div className="hud-bottom-left">
-        <span className="hud-location-marker">
-          {Array.from(appearance.name)[0]?.toUpperCase()}
-        </span>
-        <div>
-          JL. MELODI NO. 12<strong>TOKO MILIKMU</strong>
-        </div>
-      </div>
       <div className="hud-bottom-center">
         {!game.open && (
           <button

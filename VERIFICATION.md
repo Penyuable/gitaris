@@ -8,7 +8,10 @@ Verified in this workspace:
 - Prisma schema validation and client generation: passed.
 - npm audit after patched dependency overrides: zero reported vulnerabilities.
 - HTTP smoke against the production server: passed. A fresh cookie session starts at Rp25.000.000; purchase deducts cost plus shipping; early receiving and invalid prices fail; client-controlled time jumps fail; the order is delivered by the actual server clock; receiving, QC, pricing, display, customer negotiation and a successful sale complete; replayed checkout fails; the final state survives reload exactly.
+- Store-management HTTP checks on localhost:3000: passed. A fresh session waits at 08:00; name/color/style changes persist; buying a decoration charges once and rejects duplicate purchases; owned decorations can be stored and placed again; closing advances to exactly 08:00 the following day and makes due shipments receivable; repeated close commands do not skip extra days; all changes survive reload and the shop can be reopened manually.
 
 Not verified: rendered WebGL appearance and keyboard/camera behavior in a real browser (the session's browser host was unavailable), hardware FPS targets, and a live PostgreSQL integration (no PostgreSQL instance supplied). Local server persistence was exercised end to end.
 
 Run `npm run test:smoke` against a running server to repeat the approximately 30-second HTTP gameplay check. It creates an isolated save cookie and does not touch an existing browser's save.
+
+Run `npm run test:store` to repeat the store-customization and day-transition checks with another isolated save session.

@@ -27,6 +27,7 @@ import { useMobile } from "./useMobile";
 import {
   expansionBlocked,
   groundMotion,
+  joystickVector,
   stationAt,
   stationNames,
 } from "@/game/mobile";
@@ -915,6 +916,64 @@ function Framing({
   }, [camera, size.width, size.height, mobile, extra, front]);
   return null;
 }
+// Touch drags on the scene walk the player, so movement still works if the
+// joystick is out of reach or the device is not detected as mobile.
+function TouchMove({ stick, enabled }: { stick: Stick; enabled: boolean }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    const el = gl.domElement;
+    let pointer: number | null = null;
+    let startX = 0,
+      startY = 0;
+    function release() {
+      pointer = null;
+      stick.x = stick.y = 0;
+    }
+    function down(e: PointerEvent) {
+      if (!enabled || e.pointerType === "mouse") return;
+      if (!e.isPrimary) {
+        release();
+        return;
+      }
+      if (pointer !== null) return;
+      pointer = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      stick.x = stick.y = 0;
+    }
+    function move(e: PointerEvent) {
+      if (!enabled || e.pointerId !== pointer) return;
+      const { x, y } = joystickVector(
+        e.clientX - startX,
+        e.clientY - startY,
+        52,
+      );
+      stick.x = x;
+      stick.y = y;
+    }
+    function up(e: PointerEvent) {
+      if (e.pointerId === pointer) release();
+    }
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    return () => {
+      release();
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("lostpointercapture", up);
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+    };
+  }, [gl, stick, enabled]);
+  return null;
+}
 export default function StoreScene() {
   const night = useGame((s) =>
     Boolean(s.game && isNight(s.game.appearance.sky ?? "auto", s.game.minute)),
@@ -1028,6 +1087,7 @@ export default function StoreScene() {
             />
           </group>
         </Suspense>
+        <TouchMove stick={stick} enabled={panel === null} />
         <OrbitControls
           makeDefault
           enabled={panel === null}
@@ -1039,6 +1099,7 @@ export default function StoreScene() {
           enablePan={false}
           maxAzimuthAngle={Math.PI / 2.5}
           minAzimuthAngle={-Math.PI / 2.5}
+          touches={{ ONE: undefined, TWO: THREE.TOUCH.DOLLY_ROTATE }}
         />
       </Canvas>
       {mobile && !panel && <TouchControls stick={stick} near={near} />}

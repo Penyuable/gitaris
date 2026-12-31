@@ -291,7 +291,7 @@
 }
 @media (max-width: 760px),
   (max-height: 540px) and (max-width: 1024px),
-  (pointer: coarse) and (max-width: 1024px) {
+  (pointer: coarse) {
   .scene-tag em,
   .scene-tag b,
   .player-label small {
@@ -720,7 +720,7 @@
     flex: auto;
   }
 }
-@media (min-width: 680px) and (max-width: 1024px) and (pointer: coarse),
+@media (min-width: 680px) and (pointer: coarse),
   (min-width: 680px) and (max-height: 540px) and (max-width: 1024px) {
   .inventory-list,
   .catalog-grid {
@@ -741,7 +741,7 @@
 }
 @media (max-width: 760px),
   (max-height: 540px) and (max-width: 1024px),
-  (pointer: coarse) and (max-width: 1024px) {
+  (pointer: coarse) {
   .scene-tag > span {
     display: none;
   }

@@ -1,5 +1,7 @@
+// Touch-first devices (including iPad in landscape) always need the touch HUD,
+// regardless of how wide the viewport is in CSS pixels.
 export const mobileQuery =
-  "(max-width: 760px), (max-height: 540px) and (max-width: 1024px), (pointer: coarse) and (max-width: 1024px)";
+  "(max-width: 760px), (max-height: 540px) and (max-width: 1024px), (pointer: coarse)";
 
 export function joystickVector(x: number, y: number, radius: number) {
   const length = Math.hypot(x, y);

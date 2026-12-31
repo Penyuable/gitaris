@@ -6,10 +6,18 @@ function subscribe(change: () => void) {
   query.addEventListener("change", change);
   return () => query.removeEventListener("change", change);
 }
-export function useMobile() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(mobileQuery).matches,
-    () => false,
+// iPadOS can request the desktop site and report a fine pointer when a
+// trackpad is attached, so also detect the hardware directly.
+export function isIPad() {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /iPad/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
   );
+}
+function snapshot() {
+  return window.matchMedia(mobileQuery).matches || isIPad();
+}
+export function useMobile() {
+  return useSyncExternalStore(subscribe, snapshot, () => false);
 }

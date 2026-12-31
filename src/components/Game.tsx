@@ -883,7 +883,7 @@ function Panels({ panel }: { panel: Panel }) {
         </p>
         <p className="muted">
           {mobile
-            ? "Geser joystick kiri untuk berjalan. Ketuk tombol tangan kanan untuk berinteraksi. Geser layar untuk memutar kamera, cubit untuk zoom. Ketuk barang untuk membuka detail dan aksi."
+            ? "Geser joystick kiri atau seret layar untuk berjalan. Ketuk tombol tangan kanan untuk berinteraksi. Cubit dua jari untuk memutar kamera dan zoom. Ketuk barang untuk membuka detail dan aksi."
             : "WASD bergerak · Shift berlari · E interaksi · Drag mouse memutar kamera · Scroll zoom · Tab inventori · Esc pause."}{" "}
           Waktu hanya berjalan saat game terbuka, dan berhenti di menu pause.
         </p>

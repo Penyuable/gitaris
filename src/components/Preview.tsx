@@ -10,8 +10,7 @@ export default function Preview({ product }: { product: Product }) {
       <Canvas
         frameloop="demand"
         camera={{ position: [0.32, 0.14, 3.15], fov: 40 }}
-        dpr={[1, 2]}
-      >
+        dpr={[1, 2]}>
         <hemisphereLight intensity={1.35} />
         <directionalLight position={[-3, 4, 5]} intensity={1.95} />
         <directionalLight position={[-4, 1, -2]} intensity={1.5} />

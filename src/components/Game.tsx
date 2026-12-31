@@ -33,7 +33,7 @@ import GameHUD, { gameShortcuts } from "./GameHUD";
 import GameDialog from "./GameDialog";
 import CustomizePanel from "./CustomizePanel";
 import DayEndPanel from "./DayEndPanel";
-import { style, outlines, pickups, pedalType } from "@/game/instruments";
+import { pedalType } from "@/game/instruments";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
 const Scene = dynamic(() => import("./StoreScene"), {
   ssr: false,
@@ -64,62 +64,7 @@ function ProductArt({
       style={{ "--product-color": product.color } as React.CSSProperties}
     >
       {product.category === "Gitar" ? (
-        <svg viewBox="-90 -145 180 290">
-          <g transform="rotate(20)">
-            <path
-              d={"M0 130 C" + outlines[style(product)].flat().join(" ") + "Z"}
-              fill={product.color}
-              stroke="#0002"
-              strokeWidth="2"
-            />
-            {["Strat", "Jazz", "Tele"].includes(style(product)) && (
-              <path
-                d="M-18 25 Q-5 45 21 34 L18 65 L31 99 L21 104 L10 83 L-17 82Z"
-                fill="#fff5dc"
-              />
-            )}
-            <path d="M-6 -88H6V40H-6Z" fill="#513522" />
-            <path
-              d="M-6 -80L-11 -120H9L6 -80Z"
-              fill={
-                ["PRS", "LP", "SG"].includes(style(product))
-                  ? "#252528"
-                  : "#cc9655"
-              }
-            />
-            {Array.from({ length: 21 }, (_, i) => (
-              <rect
-                key={i}
-                x="-6"
-                y={88 - 168 * 2 ** (-(i + 1) / 12)}
-                width="12"
-                height=".8"
-                fill="#cbbeb0"
-              />
-            ))}
-            {style(product) === "Folk" && (
-              <circle cy="54" r="13" fill="#302017" />
-            )}
-            {pickups(product).map((y) => (
-              <rect
-                key={y}
-                x="-11"
-                y={y - 3}
-                width="22"
-                height={pickups(product).length === 3 ? 5 : 9}
-                rx="2"
-                fill="#383331"
-                stroke="#eadcc3"
-              />
-            ))}
-            <rect x="-12" y="87" width="24" height="6" fill="#797673" />
-            <path
-              d="M-3 -80V88M0 -80V88M3 -80V88"
-              stroke="#ddd"
-              strokeWidth=".7"
-            />
-          </g>
-        </svg>
+        <img className="guitar-art" alt={product.name} src={product.image} />
       ) : product.category === "Efek" ? (
         <svg viewBox="-70 -85 140 170">
           <g transform="rotate(-12)">
@@ -247,7 +192,7 @@ export default function Game() {
     );
   return (
     <main className="game-shell">
-      {/* Keep all Drei Html portals inside an isolated, clipped world layer. */}
+      {/* Keep projected labels inside the clipped world layer. */}
       <div
         className="game-world"
         data-obscured={panel !== null}

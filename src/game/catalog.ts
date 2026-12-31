@@ -72,20 +72,23 @@ export const catalog: Product[] = entries.map(
             Body: subcategory,
             Neck: "Maple · satin",
             Pickup:
-              subcategory === "Acoustic"
-                ? "Akustik"
-                : subcategory === "Tele-style" ||
-                    subcategory === "Jazzmaster offset"
-                  ? "2 single coil"
-                  : [
-                        "PRS-style",
-                        "SG-style",
-                        "Les Paul-style",
-                        "Hollow body",
-                        "Bass",
-                      ].includes(subcategory)
-                    ? "2 dual coil"
-                    : "3 single coil",
+              subcategory === "Double cut"
+                ? "2 single coil + 1 humbucker"
+                : subcategory === "Acoustic"
+                  ? "Akustik"
+                  : subcategory === "Tele-style" ||
+                      subcategory === "Jazzmaster offset"
+                    ? "2 single coil"
+                    : [
+                          "Superstrat",
+                          "PRS-style",
+                          "SG-style",
+                          "Les Paul-style",
+                          "Hollow body",
+                          "Bass",
+                        ].includes(subcategory)
+                      ? "2 dual coil"
+                      : "3 single coil",
             Senar:
               (subcategory === "Bass" ? 4 : model === "Nova Seven" ? 7 : 6) +
               " · nickel",
@@ -93,7 +96,7 @@ export const catalog: Product[] = entries.map(
         : { Material: "Studio grade", Garansi: "12 bulan" },
     description: `${subcategory} pilihan untuk musisi. Desain orisinal, siap menemani perjalanan musikmu.`,
     modelUrl: "procedural",
-    image: "procedural",
+    image: category === "Gitar" ? `/guitars/p${i + 1}.webp` : "procedural",
   }),
 );
 export const suppliers = [

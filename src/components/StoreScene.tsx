@@ -1,16 +1,12 @@
 "use client";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import {
-  ContactShadows,
-  OrbitControls,
-  Html,
-  RoundedBox,
-} from "@react-three/drei";
+import { ContactShadows, OrbitControls, RoundedBox } from "@react-three/drei";
 import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import * as THREE from "three";
 import { useGame, type Panel } from "@/stores/game";
 import { staff, onDuty, premises } from "@/game/business";
 import { catalog } from "@/game/catalog";
+import { createLabelProjector } from "./scene-label";
 import { Instrument } from "./Instrument";
 import StoreSign from "./StoreSign";
 import StoreDecorations from "./StoreDecorations";
@@ -43,25 +39,54 @@ function Box({
     </RoundedBox>
   );
 }
+const stations = [
+  {
+    id: "market",
+    label: "Komputer toko",
+    icon: "⌘",
+    position: new THREE.Vector3(-3.7, 2.65, 1.7),
+  },
+  {
+    id: "qc",
+    label: "Quality control",
+    icon: "✓",
+    position: new THREE.Vector3(4.3, 2.1, -2.9),
+  },
+  {
+    id: "orders",
+    label: "Pengiriman",
+    icon: "↙",
+    position: new THREE.Vector3(4.4, 1.9, 2.6),
+  },
+] as const;
+type Labels = Map<string, HTMLDivElement>;
+type OverlayProps = { labels: Labels; setNear: (text: string) => void };
 function Person({
   position,
   color = "#657b5c",
   player = false,
   employee = false,
   index = 0,
+  labels,
+  labelId,
+  setNear,
 }: {
   position: [number, number, number];
   color?: string;
   player?: boolean;
   employee?: boolean;
   index?: number;
+  labels?: Labels;
+  labelId?: string;
+  setNear?: OverlayProps["setNear"];
 }) {
   const group = useRef<THREE.Group>(null);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const keys = useRef(new Set<string>());
   const pos = useRef(new THREE.Vector3(...position));
-  const [near, setNear] = useState("");
+  const near = useRef("");
+  const project = useMemo(createLabelProjector, []);
   const panel = useGame((s) => s.panel);
   const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const hasBench = useGame((s) =>
@@ -109,7 +134,7 @@ function Person({
       window.removeEventListener("blur", blur);
     };
   }, [player, panel, setPanel]);
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, size }, dt) => {
     if (!group.current) return;
     let moving = false;
     if (player) {
@@ -157,7 +182,10 @@ function Person({
               : pos.current.x < -2 && pos.current.z > 0.8
                 ? "Komputer · Tokopaedi"
                 : "Pelanggan & kasir";
-      if (near !== n) setNear(n);
+      if (near.current !== n) {
+        near.current = n;
+        setNear?.(n);
+      }
       target.current.set(pos.current.x * 0.16, 0.7, pos.current.z * 0.14);
       if (camera.userData.follow) camera.lookAt(target.current);
     } else if (employee) {
@@ -171,6 +199,15 @@ function Person({
       group.current.rotation.y = Math.sin(t) * 0.7;
       moving = true;
     }
+    if (labelId && !panel)
+      project(
+        labels?.get(labelId),
+        camera,
+        size,
+        group.current.position,
+        2.1,
+        player ? 18 : 17,
+      );
     if (left.current && right.current) {
       left.current.rotation.x = moving
         ? Math.sin(clock.elapsedTime * 8) * 0.35
@@ -202,44 +239,27 @@ function Person({
       {employee && (
         <Box p={[0.095, 1.1, 0.155]} s={[0.13, 0.075, 0.015]} c="#f7db98" />
       )}
-      {player && !panel && (
-        <Html
-          zIndexRange={[20, 0]}
-          position={[0, 2.1, 0]}
-          center
-          distanceFactor={18}
-        >
-          <div className="player-label">
-            <span>KAMU</span>
-            <small>E · {near}</small>
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
 function Hotspot({
-  position,
   label,
   icon,
   panel,
 }: {
-  position: [number, number, number];
   label: string;
   icon: string;
   panel: Panel;
 }) {
   return (
-    <Html position={position} center distanceFactor={17} zIndexRange={[30, 0]}>
-      <button
-        className="scene-tag"
-        onClick={() => useGame.getState().setPanel(panel)}
-      >
-        <span>{icon}</span>
-        {label}
-        <b>↗</b>
-      </button>
-    </Html>
+    <button
+      className="scene-tag"
+      onClick={() => useGame.getState().setPanel(panel)}
+    >
+      <span>{icon}</span>
+      {label}
+      <b>↗</b>
+    </button>
   );
 }
 function Plant({ position }: { position: [number, number, number] }) {
@@ -269,7 +289,13 @@ function Plant({ position }: { position: [number, number, number] }) {
     </group>
   );
 }
-function Room() {
+function Room({ labels, setNear }: OverlayProps) {
+  const project = useMemo(createLabelProjector, []);
+  useFrame(({ camera, size }) => {
+    if (useGame.getState().panel) return;
+    for (const station of stations)
+      project(labels.get(station.id), camera, size, station.position);
+  });
   const game = useGame((s) => s.game)!;
   const appearance = game.appearance ?? defaultAppearance();
   const palette =
@@ -336,9 +362,9 @@ function Room() {
           />
           <Instrument
             product={catalog[[0, 1, 30, 3, 2, 31][i]]}
-            position={[-4.25 + i * 1.06, 1.31, -3.91]}
+            position={[-4.25 + i * 1.06, 1.26, -3.91]}
             scale={0.74}
-            rotation={[0, 0, 0.08 * (i % 2 ? 1 : -1)]}
+            rotation={[0, 0, 0]}
           />
         </group>
       ))}
@@ -462,24 +488,6 @@ function Room() {
           />
         </group>
       ))}
-      <Hotspot
-        position={[-3.7, 2.65, 1.7]}
-        label="Komputer toko"
-        icon="⌘"
-        panel="market"
-      />
-      <Hotspot
-        position={[4.3, 2.1, -2.9]}
-        label="Quality control"
-        icon="✓"
-        panel="qc"
-      />
-      <Hotspot
-        position={[4.4, 1.9, 2.6]}
-        label="Pengiriman"
-        icon="↙"
-        panel="orders"
-      />
       <StoreDecorations appearance={appearance} />
       {staff
         .filter((p) => onDuty(game, p.id))
@@ -526,21 +534,23 @@ function Room() {
           </group>
         );
       })}
-      <Person player position={[-1.6, 0, 1.8]} color="#e1be80" />
+      <Person
+        player
+        labels={labels}
+        labelId="player"
+        setNear={setNear}
+        position={[-1.6, 0, 1.8]}
+        color="#e1be80"
+      />
       {game.customers.map((c, i) => (
-        <group key={c.id}>
-          <Person
-            position={[-2 + i * 1.9, 0, -1.2 + i * 0.4]}
-            index={i}
-            color={["#7f9d94", "#ad7d65", "#8891a4"][i]}
-          />
-          <Hotspot
-            position={[-2 + i * 1.9, 2.1, -1.2 + i * 0.4]}
-            label={c.seller ? c.name + " · Jual barang" : c.name}
-            icon="···"
-            panel="customers"
-          />
-        </group>
+        <Person
+          key={c.id}
+          labels={labels}
+          labelId={c.id}
+          position={[-2 + i * 1.9, 0, -1.2 + i * 0.4]}
+          index={i}
+          color={["#7f9d94", "#ad7d65", "#8891a4"][i]}
+        />
       ))}
       {game.upgrades.includes("rack") && (
         <>
@@ -559,54 +569,93 @@ function Room() {
   );
 }
 export default function StoreScene() {
+  const customers = useGame((s) => s.game?.customers);
+  const labels = useMemo<Labels>(() => new Map(), []);
+  const [near, setNear] = useState("");
+  function anchor(id: string) {
+    return (node: HTMLDivElement | null) => {
+      if (node) labels.set(id, node);
+      else labels.delete(id);
+    };
+  }
   const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const quality = useGame((s) => s.quality);
   const panel = useGame((s) => s.panel);
   return (
-    <Canvas
-      shadows={quality !== "Rendah"}
-      dpr={quality === "Tinggi" ? [1, 2] : [1, 1.3]}
-      camera={{ position: [13, 12, 17], fov: 36 }}
-      gl={{ antialias: true, alpha: true }}
-    >
-      <color attach="background" args={["#e9e6dc"]} />
-      <fog attach="fog" args={["#e9e6dc", 35, 65]} />
-      <ambientLight intensity={1.5} />
-      <hemisphereLight args={["#fff1d5", "#a0a58d", 1.5]} />
-      <directionalLight
-        position={[-4, 12, 7]}
-        intensity={3}
-        castShadow
-        shadow-mapSize={quality === "Tinggi" ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={12}
-        shadow-camera-bottom={-12}
-        shadow-bias={-0.001}
-      />
-      <Suspense fallback={null}>
-        <Room />
-        <ContactShadows
-          position={[0, -0.51, 0]}
-          opacity={0.28}
-          scale={24 + extra * 2}
-          blur={2.7}
-          far={8}
-          resolution={256}
+    <>
+      <Canvas
+        shadows={quality !== "Rendah"}
+        dpr={quality === "Tinggi" ? [1, 2] : [1, 1.3]}
+        camera={{ position: [13, 12, 17], fov: 36 }}
+        gl={{ antialias: true, alpha: true }}
+      >
+        <color attach="background" args={["#e9e6dc"]} />
+        <fog attach="fog" args={["#e9e6dc", 35, 65]} />
+        <ambientLight intensity={1.5} />
+        <hemisphereLight args={["#fff1d5", "#a0a58d", 1.5]} />
+        <directionalLight
+          position={[-4, 12, 7]}
+          intensity={3}
+          castShadow
+          shadow-mapSize={quality === "Tinggi" ? [2048, 2048] : [1024, 1024]}
+          shadow-camera-left={-12}
+          shadow-camera-right={12}
+          shadow-camera-top={12}
+          shadow-camera-bottom={-12}
+          shadow-bias={-0.001}
         />
-      </Suspense>
-      <OrbitControls
-        makeDefault
-        enabled={panel === null}
-        target={[extra / 2, 0.8, 0]}
-        minDistance={12}
-        maxDistance={27 + extra}
-        minPolarAngle={0.48}
-        maxPolarAngle={1.25}
-        enablePan={false}
-        maxAzimuthAngle={Math.PI / 2.5}
-        minAzimuthAngle={-Math.PI / 2.5}
-      />
-    </Canvas>
+        <Suspense fallback={null}>
+          <Room labels={labels} setNear={setNear} />
+          <ContactShadows
+            position={[0, -0.51, 0]}
+            opacity={0.28}
+            scale={24 + extra * 2}
+            blur={2.7}
+            far={8}
+            resolution={256}
+          />
+        </Suspense>
+        <OrbitControls
+          makeDefault
+          enabled={panel === null}
+          target={[extra / 2, 0.8, 0]}
+          minDistance={12}
+          maxDistance={27 + extra}
+          minPolarAngle={0.48}
+          maxPolarAngle={1.25}
+          enablePan={false}
+          maxAzimuthAngle={Math.PI / 2.5}
+          minAzimuthAngle={-Math.PI / 2.5}
+        />
+      </Canvas>
+      <div className="scene-labels" hidden={panel !== null}>
+        {stations.map((station) => (
+          <div
+            className="scene-anchor"
+            key={station.id}
+            ref={anchor(station.id)}
+          >
+            <Hotspot
+              label={station.label}
+              icon={station.icon}
+              panel={station.id}
+            />
+          </div>
+        ))}
+        {customers?.map((c) => (
+          <div className="scene-anchor" key={c.id} ref={anchor(c.id)}>
+            <Hotspot
+              label={c.seller ? c.name + " · Jual barang" : c.name}
+              icon="···"
+              panel="customers"
+            />
+          </div>
+        ))}
+        <div className="scene-anchor player-label" ref={anchor("player")}>
+          <span>KAMU</span>
+          <small>E · {near}</small>
+        </div>
+      </div>
+    </>
   );
 }

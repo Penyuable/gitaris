@@ -18,5 +18,22 @@ test("all catalogue instruments produce complete 3D meshes", () => {
     g.dispose();
   }
   assert.equal(pedals.size, 3);
-  assert.equal(guitars.size, 7);
+  assert.equal(guitars.size, 11);
+});
+
+test("each guitar has a matching catalogue render and a bounded silhouette", async () => {
+  const { default: sharp } = await import("sharp");
+  for (const p of catalog.filter((p) => p.category === "Gitar")) {
+    const meta = await sharp("public" + p.image).metadata();
+    assert.equal(meta.format, "webp");
+    assert.equal(meta.hasAlpha, true);
+    const g = buildInstrument(p);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    assert.ok(
+      min.x > -0.42 && max.x < 0.42 && min.y > -0.52 && max.y < 1.56,
+      p.name,
+    );
+    g.dispose();
+  }
 });

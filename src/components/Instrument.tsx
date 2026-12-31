@@ -4,7 +4,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Product } from "@/game/catalog";
-import { style, outlines, pickups, pedalType } from "@/game/instruments";
+import { style, contours, pickups, pedalType } from "@/game/instruments";
 
 const chrome = "#c2c9cc",
   black = "#242329",
@@ -72,275 +72,461 @@ export function buildInstrument(p: Product) {
   if (p.category === "Gitar") {
     const type = style(p),
       folk = type === "Folk",
-      inline = ["Strat", "Jazz", "Tele"].includes(type);
+      bass = type === "Bass",
+      superstrat = type === "Super";
+    const inline = [
+      "Strat",
+      "Tele",
+      "Jazz",
+      "Double",
+      "Bass",
+      "Super",
+    ].includes(type);
+    const bound = ["Hollow", "PRS", "LP", "Folk"].includes(type);
+    const count = bass ? 4 : p.model === "Nova Seven" ? 7 : 6;
     const shape = new T.Shape();
-    shape.moveTo(0, -130);
-    for (const [a, b, c, d, e, f] of outlines[type])
+    shape.moveTo(0, -122);
+    for (const [a, b, c, d, e, f] of contours[type])
       shape.bezierCurveTo(a, -b, c, -d, e, -f);
-    const bevel = type === "SG" ? 3 : type === "PRS" ? 2.5 : 1.25;
-    const depth = folk ? 24 : type === "SG" ? 8 : 11;
-    part(
-      new T.ExtrudeGeometry(shape, {
-        depth: depth - 3,
-        curveSegments: 12,
-        bevelThickness: 1.5,
-        bevelSize: bevel,
-        bevelSegments: 3,
-      }),
-      p.color,
-      0,
-      0,
-      1.5 - depth,
-    );
-    if (type === "LP" || type === "PRS") {
-      const rim = new T.ExtrudeGeometry(shape, {
-        depth: 0.5,
-        bevelEnabled: false,
-      });
-      part(rim, ivory, 0, 0, 0);
+    const depth = folk ? 24 : type === "SG" ? 8 : type === "Hollow" ? 15 : 11;
+    const body = new T.ExtrudeGeometry(shape, {
+      depth: depth - 3,
+      curveSegments: 14,
+      bevelThickness: 1.5,
+      bevelSize: type === "SG" ? 1.7 : 1,
+      bevelSegments: 4,
+    });
+    part(body, p.color, 0, 0, 1.5 - depth);
+    // Colour the actual bevel. A scaled duplicate would overhang concave cutaways.
+    const { position: vertices, color: paint } = body.attributes;
+    const edge = new T.Color(ivory),
+      base = new T.Color(p.color),
+      sideColor = base.clone().multiplyScalar(0.63);
+    for (let i = 0; i < vertices.count; i++) {
+      const z = vertices.getZ(i);
+      const shade =
+        bound && z > -1.4 && z < -0.035 ? edge : z < -1.4 ? sideColor : base;
+      paint.setXYZ(i, shade.r, shade.g, shade.b);
+    }
+    function guard(points: number[][], c: string) {
+      const path = new T.Shape();
+      path.moveTo(points[0][0], -points[0][1]);
+      for (const [x, y, a, b, u, v] of points.slice(1)) {
+        if (u === undefined) path.lineTo(x, -y);
+        else path.bezierCurveTo(x, -y, a, -b, u, -v);
+      }
       part(
-        new T.ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false }).scale(
-          0.966,
-          0.974,
-          1,
-        ),
-        p.color,
+        new T.ExtrudeGeometry(path, {
+          depth: 0.7,
+          bevelEnabled: false,
+          curveSegments: 10,
+        }),
+        c,
         0,
-        1.8,
-        0.5,
+        0,
+        0.02,
       );
     }
-    if (inline)
-      plate(
-        type === "Tele"
-          ? [
-              [-6, 19],
-              [-24, 25],
-              [-27, 39],
-              [-18, 58],
-              [-23, 78],
-              [13, 78],
-              [24, 56],
-              [28, 36],
-              [16, 40],
-              [5, 34],
-            ]
-          : [
-              [-6, 30],
-              [-19, 18],
-              [-24, 37],
-              [-17, 59],
-              [-23, 79],
-              [-12, 86],
-              [9, 86],
-              [24, 104],
-              [32, 99],
-              [22, 69],
-              [24, 38],
-              [13, 37],
-              [6, 32],
-            ],
-        0,
-        1.3,
-        type === "Jazz" ? "#692f23" : ivory,
-      );
-    if (type === "SG")
-      plate(
+    if (type === "Strat" || type === "Double" || bass) {
+      guard(
         [
-          [-17, 39],
-          [-12, 81],
-          [10, 89],
-          [25, 77],
-          [18, 55],
-          [20, 37],
-          [0, 39],
+          [-5, 34],
+          [-20, 33, -20, 23, -20, 11],
+          [-34, 28, -22, 42, -20, 54],
+          [-19, 63, -26, 71, -21, 77],
+          [-17, 82, -12, 83, -9, 83],
+          [10, 83],
+          [14, 93, 21, 104, 29, 102],
+          [37, 97, 27, 83, 23, 73],
+          [17, 57, 30, 43, 24, 27],
+          [19, 39, 12, 40, 5, 39],
         ],
-        0,
-        1.2,
+        bass ? "#502923" : ivory,
+      );
+    }
+    if (type === "Tele") {
+      guard(
+        [
+          [-5, 19],
+          [-28, 18, -36, 32, -25, 47],
+          [-18, 57, -22, 62, -24, 67],
+          [13, 67],
+          [13, 74],
+          [19, 74],
+          [19, 65, 28, 47, 28, 32],
+          [20, 43, 10, 41, 5, 35],
+        ],
         black,
       );
-    if (type === "LP")
-      plate(
+      box(0, 81, 0.6, 21, 21, 1.2, chrome, 1);
+      box(23, 83, 0.8, 7, 35, 1.6, chrome, 2);
+      box(23, 74, 1.9, 1, 11, 1, black);
+      box(23, 71, 3, 2.6, 4, 2, black, 0.6);
+    }
+    if (type === "Jazz") {
+      guard(
         [
-          [8, 39],
-          [24, 55],
-          [13, 80],
-          [8, 80],
+          [-5, 37],
+          [-18, 37, -22, 30, -20, 14],
+          [-41, 38, -20, 45, -22, 63],
+          [-23, 73, -33, 79, -30, 87],
+          [-26, 94, -11, 93, -8, 92],
+          [10, 92],
+          [16, 96, 23, 107, 32, 101],
+          [40, 95, 26, 78, 23, 65],
+          [18, 51, 31, 40, 30, 22],
+          [19, 37, 12, 37, 5, 37],
         ],
-        1.1,
-        0.6,
-        ivory,
+        "#662b24",
       );
-    if (folk) {
-      disc(0, 53, 0.6, 14, 1, ivory);
-      disc(0, 53, 1.2, 12, 1, black);
-    }
-    const end = type === "PRS" ? 46 : 41;
-    box(0, (end - 80) / 2, -2, 12, end + 80, 9, maple, 1);
-    box(
-      0,
-      (end - 80) / 2,
-      3,
-      12,
-      end + 80,
-      1.5,
-      type === "Tele" ? maple : "#432820",
-    );
-    box(0, -80, 4, 12, 1.8, 2, ivory);
-    for (let n = 1; n <= (type === "PRS" ? 24 : 22); n++) {
-      const y = 88 - 168 * 2 ** (-n / 12);
-      box(0, y, 4, 12, 0.48, 0.45, chrome);
-      if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(n)) {
-        if (type === "LP" || type === "SG")
-          box(0, y - 2, 3.9, 8, 2.3, 0.35, ivory);
-        else
-          for (const x of n % 12 ? [0] : [-2, 2])
-            disc(x, y - 2, 3.9, 0.95, 0.4, ivory);
-      }
-    }
-    plate(
-      inline
-        ? [
-            [-6, -79],
-            [-10, -117],
-            [-8, -124],
-            [1, -126],
-            [7, -122],
-            [7, -116],
-            [1, -108],
-            [1, -95],
-            [6, -87],
-            [6, -79],
-          ]
-        : [
-            [-6, -79],
-            [-10, -89],
-            [-9, type === "PRS" ? -111 : -118],
-            [0, type === "PRS" ? -122 : -115],
-            [9, type === "PRS" ? -111 : -118],
-            [10, -89],
-            [6, -79],
-          ],
-      -6,
-      8,
-      inline || folk ? maple : black,
-    );
-    const count =
-      p.subcategory === "Bass" ? 4 : p.model === "Nova Seven" ? 7 : 6;
-    for (let i = 0; i < count; i++) {
-      const side = inline || i < 3 ? -1 : 1;
-      const y = inline
-        ? -87 - (i * 30) / (count - 1)
-        : -89 - (i < 3 ? i : 5 - i) * 10;
-      const x = (i / (count - 1) - 0.5) * 9;
-      const tuner = side * (inline ? 4 : 6);
-      const length = -80 - y;
-      box(
-        (x + tuner) / 2,
-        (y - 80) / 2,
-        3.85,
-        0.29,
-        Math.hypot(length, x - tuner),
-        0.2,
-        chrome,
-        0,
-        Math.atan2(x - tuner, length),
-      );
-      box(side * 7, y, -2, 6, 1.8, 2, chrome);
-      if ((!inline && !folk) || type === "Jazz") {
-        const tail = type === "Jazz" ? 110 : 98;
-        box(x, (tail + 88) / 2, 4, 0.31, tail - 88, 0.3, black);
-      }
-      box(x, 88, 5.6, 1.1, 3, 0.65, black);
-      box(side * (inline ? 10 : 11), y, -2, 6, 4, 3, chrome, 1);
-      disc(side * (inline ? 4 : 6), y, 2.8, 1.65, 2, chrome);
-      box(
-        ((i - (count - 1) / 2) * 9) / (count - 1),
-        4,
-        5.45,
-        0.34,
-        168,
-        0.2,
+      for (const y of [40, 47, 54]) box(-18, y, 1.3, 2.7, 4, 1.5, black, 0.4);
+      disc(20, 46, 1.7, 2.6, 2, chrome);
+      disc(20, 46, 3.2, 1.3, 1.5, ivory);
+      guard(
+        [
+          [-11, 98],
+          [11, 98],
+          [9, 112],
+          [0, 117],
+          [-9, 112],
+        ],
         chrome,
       );
+      box(0, 106, 1.8, 16, 3, 2, black, 0.4);
     }
-    for (const y of pickups(p)) {
-      const angle = inline && type !== "Jazz" && y > 70 ? -0.19 : 0;
-      const single = inline && type !== "Jazz";
-      box(
-        0,
-        y,
-        2.7,
-        22,
-        single ? 5 : 12,
-        2.4,
-        single ? black : ivory,
-        1,
-        angle,
+    if (type === "SG")
+      guard(
+        [
+          [-6, 39],
+          [-15, 39, -21, 35, -24, 30],
+          [-25, 43, -14, 52, -15, 68],
+          [-16, 78, -21, 84, -15, 87],
+          [12, 87],
+          [25, 75, 15, 58, 21, 45],
+          [24, 33],
+          [18, 39, 12, 41, 6, 41],
+        ],
+        black,
       );
-      box(
-        0,
-        y,
-        4,
-        19,
-        single ? 4 : 10,
-        1,
-        type === "Jazz" || single ? ivory : type === "PRS" ? black : chrome,
-        1,
-        angle,
+    if (type === "LP" || type === "Hollow") {
+      guard(
+        [
+          [8, 42],
+          [22, 55],
+          [17, 65, 16, 74, 11, 81],
+          [9, 81],
+        ],
+        type === "LP" ? ivory : black,
       );
-      for (let i = 0; i < count; i++) {
-        const x = (i / (count - 1) - 0.5) * 15;
-        disc(x, y - angle * x, 4.7, 0.6, 0.5, black);
-      }
-    }
-    box(0, 88, 3, 23, folk ? 6 : 5, 5, folk ? black : chrome, 1);
-    if (!folk) {
-      if (!inline || type === "Jazz")
-        box(
-          0,
-          type === "Jazz" ? 110 : 98,
-          2,
-          21,
-          type === "Jazz" ? 14 : 4,
-          4,
-          chrome,
-          1,
-        );
-      if (type === "Tele") {
-        box(24, 83, 1, 8, 36, 2, chrome, 2);
-        box(0, 82, 1, 25, 20, 1.5, chrome, 1);
-      }
       if (type === "LP") {
-        disc(-19, 34, 1.5, 4, 1.6, ivory);
-        disc(-19, 34, 3, 1.6, 3, black);
+        disc(-18, 34, 0.8, 4, 1.6, ivory);
+        disc(-18, 34, 2, 1.4, 2, black);
+      } else
+        for (const side of [-1, 1]) {
+          const sx = (v: number) => v * side;
+          guard(
+            [
+              [sx(22), 61],
+              [sx(19), 69, sx(31), 74, sx(30), 88],
+              [sx(34), 75, sx(22), 69, sx(22), 61],
+            ],
+            "#24170f",
+          );
+          disc(sx(22), 61, 0.55, 1.9, 1, black);
+          disc(sx(30), 88, 0.55, 1.9, 1, black);
+          box(sx(26), 74, 0.8, 5, 1, 1, black);
+        }
+    }
+    if (folk) {
+      guard(
+        [
+          [14, 42],
+          [28, 53, 29, 72, 16, 78],
+          [9, 76],
+          [19, 64, 20, 54, 14, 42],
+        ],
+        "#572a20",
+      );
+      for (const [r, c] of [
+        [15, black],
+        [14, ivory],
+        [13, black],
+        [12, maple],
+        [11.5, "#241810"],
+      ] as const)
+        disc(0, 54, (16 - r) * 0.13, r, 0.35, c);
+    }
+    const frets = type === "PRS" || superstrat ? 24 : folk || bass ? 20 : 22;
+    const end = 88 - 168 * 2 ** (-frets / 12) + 1;
+    const nut = count === 7 ? 6.3 : 5.3,
+      heel = count === 7 ? 7.9 : 6.65;
+    const board = [
+      [-nut, -80],
+      [nut, -80],
+      [heel, end],
+      [-heel, end],
+    ];
+    plate(board, -6, 8, maple);
+    plate(board, 2, 1.5, type === "Tele" ? "#edbe80" : "#39251e");
+    box(0, -80, 4, nut * 2, 1.3, 1.8, ivory);
+    for (let n = 1; n <= frets; n++) {
+      const y = 88 - 168 * 2 ** (-n / 12);
+      box(
+        0,
+        y,
+        3.68,
+        2 * (nut + ((heel - nut) * (y + 80)) / (end + 80)),
+        0.35,
+        0.42,
+        chrome,
+      );
+      if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(n)) {
+        const mid = y - (88 - y) * 0.0297;
+        if (["LP", "SG", "Hollow"].includes(type))
+          plate(
+            [
+              [-3.3, mid - 1.1],
+              [3.3, mid - 1.1],
+              [4, mid + 1.1],
+              [-4, mid + 1.1],
+            ],
+            3.5,
+            0.12,
+            ivory,
+          );
+        else if (type === "PRS")
+          plate(
+            [
+              [-4, mid - 1],
+              [0, mid],
+              [3.6, mid - 1.3],
+              [1, mid + 1],
+              [0, mid + 0.6],
+              [-1, mid + 1],
+            ],
+            3.5,
+            0.12,
+            ivory,
+          );
+        else
+          for (const x of n % 12 ? [superstrat ? -4 : 0] : [-2.5, 2.5])
+            disc(x, mid, 3.55, 0.85, 0.14, type === "Tele" ? black : ivory);
       }
-      if (type === "Jazz" || type === "Strat") {
-        box(13, 90, 6, 1.2, 26, 1.2, chrome, 0, 0.52);
-        box(20, 102, 6, 2.5, 7, 2.5, ivory, 1, 0.52);
-      }
-      const knobs =
-        type === "LP" || type === "SG"
+    }
+    const head =
+      type === "Tele"
+        ? [
+            [-nut, -80],
+            [-11, -114],
+            [-10, -119],
+            [-6, -121],
+            [-3, -120],
+            [-1, -116],
+            [-2, -105],
+            [1, -92],
+            [nut, -84],
+            [nut, -80],
+          ]
+        : superstrat
           ? [
-              [18, 87],
-              [29, 92],
-              [16, 101],
-              [27, 106],
+              [-nut, -80],
+              [-13, -126],
+              [5, -103],
+              [nut, -80],
             ]
-          : type === "Strat"
+          : inline
             ? [
-                [16, 78],
-                [21, 88],
-                [26, 98],
+                [-nut, -80],
+                [-11, -113],
+                [-10, -119],
+                [-6, -122],
+                [0, -122],
+                [4, -118],
+                [4, -113],
+                [0, -107],
+                [-1, -101],
+                [0, -94],
+                [nut, -85],
+                [nut, -80],
               ]
             : [
-                [23, 79],
-                [24, 94],
+                [-nut, -80],
+                [-9, -88],
+                [-9, -111],
+                [-9, type === "PRS" ? -113 : -118],
+                [-5, -116],
+                [0, type === "PRS" ? -121 : -115],
+                [5, -116],
+                [9, type === "PRS" ? -113 : -118],
+                [9, -111],
+                [9, -88],
+                [nut, -80],
               ];
-      for (const [x, y] of knobs) {
-        disc(x, y, 3, 3.5, 4, inline ? ivory : "#663717");
-        disc(x, y, 5.2, 2, 0.6, chrome);
+    plate(head, -6, 7.8, (inline && !superstrat) || folk ? maple : black);
+    function wire(
+      x: number,
+      y: number,
+      z: number,
+      X: number,
+      Y: number,
+      Z: number,
+      r: number,
+      c: string,
+    ) {
+      const axis = new T.Vector3(X - x, y - Y, Z - z);
+      const g = new T.CylinderGeometry(r, r, axis.length(), 6);
+      g.applyQuaternion(
+        new T.Quaternion().setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          axis.normalize(),
+        ),
+      );
+      part(g, c, (x + X) / 2, (y + Y) / 2, (z + Z) / 2);
+    }
+    for (let i = 0; i < count; i++) {
+      const side = inline || i < 3 ? -1 : 1,
+        t = i / (count - 1),
+        u = t - 0.5;
+      const y = inline ? -87 - t * 28 : -89 - (i < 3 ? i : 5 - i) * 10;
+      const x = inline ? -3 - t * 5 : side * 5.7;
+      const neck = u * (nut * 2 - 2),
+        bridge = u * (count === 7 ? 15 : 13);
+      const radius = bass ? 0.24 : 0.14 - 0.055 * t;
+      wire(neck, -80, 4.88, x, y, 3.4, radius, chrome);
+      wire(neck, -80, 4.88, bridge, 88, 5.6, radius, chrome);
+      if (["LP", "SG", "Jazz", "Hollow"].includes(type))
+        wire(
+          bridge,
+          88,
+          5.6,
+          bridge,
+          type === "Jazz" ? 106 : 98,
+          2.9,
+          radius,
+          chrome,
+        );
+      box(x + side * 3.5, y, -2, 7, 1.6, 1.8, chrome);
+      box(x + side * 7, y, -2, 3.4, 4.2, 2.6, chrome, 1);
+      disc(x, y, 2.55, 1.45, 1.8, chrome);
+      disc(x, y, 3.6, 0.85, 0.6, "#666665");
+      box(bridge, 88, 5.1, 1.45, 3, 1, chrome, 0.3);
+    }
+    for (const y of pickups(p)) {
+      const single =
+        inline &&
+        !superstrat &&
+        !bass &&
+        type !== "Jazz" &&
+        !(type === "Double" && y > 70);
+      const angle = single && y > 70 ? -0.17 : 0;
+      const cover =
+        superstrat || type === "PRS" || bass
+          ? black
+          : type === "Tele"
+            ? y > 70
+              ? black
+              : chrome
+            : single || type === "Jazz"
+              ? ivory
+              : chrome;
+      const height = single ? 4.8 : bass ? 6 : 10.5;
+      box(
+        0,
+        y,
+        1.45,
+        22,
+        height + 1.8,
+        3,
+        single || superstrat || type === "SG" || bass ? black : ivory,
+        1,
+        angle,
+      );
+      box(0, y, 3.45, 19, height, 1.9, cover, 0.9, angle);
+      if (superstrat || type === "PRS")
+        box(0, y, 4.43, 18, 0.55, 0.12, "#686663");
+      if (type === "Tele" && y < 70) continue;
+      for (let i = 0; i < count; i++) {
+        const x = (i / (count - 1) - 0.5) * 13;
+        disc(
+          x,
+          y -
+            Math.sin(angle) * x +
+            (single || bass || type === "Jazz" ? 0 : -2.4),
+          4.5,
+          0.56,
+          0.27,
+          cover === black ? chrome : "#494948",
+        );
       }
+    }
+    box(
+      0,
+      88,
+      2.4,
+      folk ? 31 : 21,
+      folk ? 7 : 5,
+      4.8,
+      folk ? "#43291d" : superstrat ? black : chrome,
+      1,
+    );
+    if (folk) box(0, 88, 5, 17, 1, 1, ivory);
+    if (["LP", "Hollow", "SG"].includes(type))
+      box(0, 98, 1.8, 21, 3.5, 3.6, chrome, 1);
+    if (type === "Strat") {
+      box(-16, 98, 1, 6, 14, 2, chrome, 1.5, -0.48);
+      disc(-16, 98, 2, 2, 1, black);
+      box(19, 69, 1.2, 1, 11, 1, black, 0, 0.54);
+      box(20, 71, 2.5, 2.4, 3.2, 2, ivory, 0.6);
+    }
+    if (type === "Strat" || type === "Jazz") {
+      const start = type === "Jazz" ? 106 : 88;
+      wire(8, start, 3, 18, start - 13, 6, 0.6, chrome);
+      wire(18, start - 13, 6, 20, start - 20, 6, 1.1, ivory);
+    }
+    const knobs = folk
+      ? []
+      : type === "LP" || type === "SG"
+        ? [
+            [17, 86],
+            [27, 91],
+            [15, 99],
+            [25, 104],
+          ]
+        : type === "Hollow"
+          ? [
+              [17, 90],
+              [25, 95],
+              [14, 102],
+              [23, 108],
+            ]
+          : type === "Strat" || bass
+            ? [
+                [16, 78],
+                [22, 87],
+                [27, 96],
+              ]
+            : type === "Tele"
+              ? [
+                  [23, 84],
+                  [23, 96],
+                ]
+              : [
+                  [22, 77],
+                  [26, 91],
+                ];
+    for (const [x, y] of knobs) {
+      const c =
+        type === "Tele"
+          ? chrome
+          : superstrat || bass || type === "SG"
+            ? black
+            : inline
+              ? ivory
+              : "#834316";
+      disc(x, y, 1.1, 3.35, 2.2, "#605648");
+      disc(x, y, 2.5, 3.1, 1.45, c);
+      disc(x, y, 3.35, 2.25, 0.5, c);
+      box(x, y - 1.6, 3.7, 0.45, 1.8, 0.2, c === ivory ? black : ivory);
     }
   } else if (p.category === "Efek") {
     const mode = pedalType(p),

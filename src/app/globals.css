@@ -94,7 +94,20 @@ select:focus {
   border-color: #7e936a;
 }
 
+.scene-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.scene-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  transform: translate(-200%, -200%);
+}
 .scene-tag {
+  pointer-events: auto;
   background: #fffdf2e8;
   box-shadow: 0 4px 13px #283a2017;
   border: 1px solid #fffef4;
@@ -2941,4 +2954,12 @@ body {
   .preview-sign {
     width: 90%;
   }
+}
+.product-art .guitar-art {
+  height: 97%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  transform: rotate(17deg);
+  filter: drop-shadow(3px 4px 3px #33200f30);
 }

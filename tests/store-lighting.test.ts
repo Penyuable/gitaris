@@ -4,6 +4,7 @@ import {
   floorLightmap,
   frameMonitor,
   graphicsProfile,
+  frameThrottle,
 } from "../src/game/store-lighting";
 
 test("floor AO fades away from contact and projected shadows follow the key light", () => {
@@ -23,6 +24,74 @@ test("floor AO fades away from contact and projected shadows follow the key ligh
   assert.ok(shadows(0.7, -0.9) > ao(0.7, -0.9));
   assert.equal(shadows(-0.9, 0.9), ao(-0.9, 0.9));
   assert.equal(floorLightmap(6, [], true).w, 17 * 24);
+});
+
+test("1080p medium avoids supersampling and extra full-scene reflection passes", () => {
+  const profile = graphicsProfile(false, "Sedang", 0, {
+    width: 1920,
+    height: 1080,
+  });
+  assert.equal(profile.dpr, 1);
+  assert.equal(profile.reflection, false);
+  assert.equal(profile.lamps, false);
+  assert.ok(profile.dynamic);
+  assert.ok(profile.shadowFPS <= 20);
+  assert.ok(profile.mapSize <= 1024);
+});
+test("desktop pixel budgets also apply to 4K monitors", () => {
+  const size = { width: 3840, height: 2160 };
+  for (const quality of ["Rendah", "Sedang", "Tinggi"] as const) {
+    for (const step of [0, 1, 2]) {
+      const profile = graphicsProfile(false, quality, step, size);
+      const budget =
+        quality === "Tinggi" && step === 0 ? 2560 * 1440 : 1920 * 1080;
+      assert.ok(size.width * size.height * profile.dpr ** 2 <= budget + 1);
+    }
+  }
+});
+test("desktop adaptation removes expensive effects without changing the requested preset", () => {
+  const high = graphicsProfile(false, "Tinggi", 0);
+  const reduced = graphicsProfile(false, "Tinggi", 1);
+  const low = graphicsProfile(false, "Tinggi", 2);
+  assert.ok(high.reflection && high.lamps && high.bloom);
+  assert.ok(!reduced.reflection && !reduced.lamps);
+  assert.ok(!low.dynamic && !low.reflection && !low.bloom);
+  assert.ok(high.dpr >= reduced.dpr && reduced.dpr >= low.dpr);
+  assert.ok(high.shadowFPS >= reduced.shadowFPS);
+  assert.ok(high.mapSize >= reduced.mapSize);
+});
+test("desktop detects sustained sub-50 FPS without reacting to healthy 55 FPS", () => {
+  const healthy = frameMonitor(50);
+  for (let i = 0; i < 360; i++) assert.equal(healthy(1 / 55), false);
+  const slow = frameMonitor(50);
+  let reductions = 0;
+  for (let i = 0; i < 180; i++) if (slow(1 / 40)) reductions++;
+  assert.equal(reductions, 1);
+  assert.equal(slow(2), false);
+  for (let i = 0; i < 70; i++) assert.equal(slow(1 / 40), false);
+});
+test("shadow, reflection and Bloom refresh budgets do not run at the display refresh rate", () => {
+  const profile = graphicsProfile(false, "Tinggi", 0);
+  for (const fps of [
+    profile.shadowFPS,
+    profile.reflectionFPS,
+    profile.bloomFPS,
+  ]) {
+    const refresh = frameThrottle(fps);
+    let draws = 0;
+    for (let frame = 0; frame < 600; frame++)
+      if (refresh((frame * 1000) / 60)) draws++;
+    assert.ok(draws <= fps * 10 + 1);
+    assert.ok(draws > fps * 7);
+    assert.ok(draws < 600);
+  }
+  const refresh = frameThrottle(20);
+  assert.equal(refresh(0), true);
+  assert.equal(refresh(10), false);
+  assert.equal(refresh(50), true);
+  assert.equal(refresh(10000), true);
+  assert.equal(refresh(10000), false);
+  assert.equal(refresh(NaN), false);
 });
 
 test("automatic reduction requires sustained low FPS, not a transient stall", () => {

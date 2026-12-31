@@ -1,6 +1,13 @@
 "use client";
 import { create } from "zustand";
 import type { State, Command } from "@/game/engine";
+import {
+  DEFAULT_GRAPHICS,
+  isGraphicsQuality,
+  readGraphicsSettings,
+  writeGraphicsSettings,
+  type GraphicsQuality,
+} from "./graphics-settings";
 export type Panel =
   | "more"
   | "market"
@@ -27,7 +34,10 @@ interface Store {
   paused: boolean;
   bloom: boolean;
   setBloom: (value: boolean) => void;
-  quality: "Rendah" | "Sedang" | "Tinggi";
+  quality: GraphicsQuality;
+  loadGraphics: () => void;
+  graphicsSaveError: string | null;
+  performanceStep: number;
   setPanel: (p: Panel) => void;
   setQuality: (q: Store["quality"]) => void;
   load: () => Promise<void>;
@@ -48,17 +58,30 @@ export const useGame = create<Store>((set, get) => ({
   error: "",
   mode: "Lokal",
   paused: false,
-  bloom: false,
+  bloom: DEFAULT_GRAPHICS.bloom,
+  graphicsSaveError: null,
+  performanceStep: 0,
+  loadGraphics: () => set(readGraphicsSettings()),
   setBloom: (bloom) => {
-    set({ bloom });
-    try {
-      localStorage.setItem("senar.bloom", bloom ? "1" : "0");
-    } catch {
-      /* Storage can be unavailable in private browsing. */
-    }
+    const saved = writeGraphicsSettings({ quality: get().quality, bloom });
+    set({
+      bloom,
+      graphicsSaveError: saved
+        ? null
+        : "Pengaturan diterapkan, tetapi browser memblokir penyimpanan. Pilihan hanya berlaku sampai halaman dimuat ulang.",
+    });
   },
-  quality: "Sedang",
-  setQuality: (quality) => set({ quality }),
+  quality: DEFAULT_GRAPHICS.quality,
+  setQuality: (quality) => {
+    if (!isGraphicsQuality(quality)) return;
+    const saved = writeGraphicsSettings({ quality, bloom: get().bloom });
+    set({
+      quality,
+      graphicsSaveError: saved
+        ? null
+        : "Pengaturan diterapkan, tetapi browser memblokir penyimpanan. Pilihan hanya berlaku sampai halaman dimuat ulang.",
+    });
+  },
   setPanel: (panel) => {
     const resume = get().panel === "pause" && panel === null;
     set({ panel, invite: "", paused: panel === "pause" || panel === "dayEnd" });

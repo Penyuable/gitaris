@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
   floorLightmap,
   frameMonitor,
+  frameThrottle,
   type Blocker,
 } from "@/game/store-lighting";
 
@@ -103,10 +104,35 @@ export function SoftShadow({
   );
 }
 
-export function AdaptiveResolution({ reduce }: { reduce: () => void }) {
-  const sample = useMemo(frameMonitor, []);
+export function AdaptiveResolution({
+  reduce,
+  minFPS = 27,
+}: {
+  reduce: () => void;
+  minFPS?: number;
+}) {
+  const sample = useMemo(() => frameMonitor(minFPS), [minFPS]);
   useFrame((_, dt) => {
     if (sample(document.hidden ? 0 : dt)) reduce();
+  });
+  return null;
+}
+
+export function ShadowBudget({ fps }: { fps: number }) {
+  const { gl, invalidate } = useThree();
+  const update = useMemo(() => frameThrottle(fps), [fps]);
+  useLayoutEffect(() => {
+    const previous = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    invalidate();
+    return () => {
+      gl.shadowMap.autoUpdate = previous;
+      gl.shadowMap.needsUpdate = true;
+    };
+  }, [gl, invalidate]);
+  useFrame(() => {
+    if (update(performance.now())) gl.shadowMap.needsUpdate = true;
   });
   return null;
 }

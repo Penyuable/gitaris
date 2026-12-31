@@ -70,6 +70,12 @@ The level 10 showroom expansion costs Rp12 million and the level 12 gallery cost
 
 ## Verify
 
+Graphics quality and Bloom changes are saved automatically in this browser under `senar.graphics`, and restored after reload. The older Bloom preference is still recognized. These preferences belong to the current browser/device, so linking another device does not force the same graphics settings onto different hardware. They are separate from the store save and are not reset by starting a new game. If browser storage rejects a write, the pause menu explains that the setting applies only for the current page session.
+
+For a laptop-class GPU such as GTX 1650 Ti, use **Mode lancar · 1080p → Gunakan** in the pause menu. This saves Medium quality with Bloom disabled. Medium desktop rendering uses DPR 1 instead of the previous 1.5 (1× instead of 2.25× screen pixels), omits the additional floor-mirror scene render, and updates shadow maps at up to 20 Hz. High quality caps DPR at 1.25, bounds total rendered pixels, and refreshes a 256-pixel floor reflection at up to 12 Hz. Shadow maps are capped at 1024 pixels and updated separately from the main animation frame rate. Bloom refreshes its reduced-resolution highlight texture at 20–30 Hz while reusing it between updates.
+
+Desktop adaptation now reduces effects after sustained FPS below 50; mobile retains its lower-FPS threshold. Additional lights and realtime reflections are removed first, then shadow maps and Bloom if overload continues. Contact shading remains as a lightweight fallback. These adjustments do not overwrite the saved quality/Bloom choices, and the pause menu indicates when adaptation is active. Desktop pixel budgets also constrain 4K displays. These are tested rendering budgets, not a measured FPS guarantee: GTX 1650 Ti hardware benchmarking remains to be performed.
+
 ```sh
 npm test
 npm run typecheck

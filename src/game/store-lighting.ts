@@ -79,29 +79,38 @@ export function graphicsProfile(
   mobile: boolean,
   quality: "Rendah" | "Sedang" | "Tinggi",
   step: number,
+  viewport = { width: 1920, height: 1080 },
 ) {
   const high = quality === "Tinggi";
-  const light = quality === "Rendah" || (mobile && step >= 1);
+  const light = quality === "Rendah" || step >= 2 || (mobile && step >= 1);
+  const baseDpr = mobile
+    ? Math.max(1.25, (high ? 2.5 : quality === "Sedang" ? 2 : 1.5) - step * 0.5)
+    : high && step === 0
+      ? 1.25
+      : 1;
+  // Bound total pixels as well as DPR: a 4K desktop should not silently cost
+  // four times as much GPU work as the 1080p laptop this profile targets.
+  const area = Number.isFinite(viewport.width * viewport.height)
+    ? Math.max(1, viewport.width * viewport.height)
+    : 1920 * 1080;
+  const maxPixels = high && step === 0 ? 2560 * 1440 : 1920 * 1080;
   return {
     dynamic: !light && (!mobile || high),
-    // Lower effect costs before reducing the main view. Never undersample CSS pixels.
-    dpr: mobile
-      ? Math.max(
-          1.25,
-          (high ? 2.5 : quality === "Sedang" ? 2 : 1.5) - step * 0.5,
-        )
-      : high
-        ? 2
-        : light
-          ? 1
-          : 1.5,
-    mapSize: mobile ? 768 : high ? 2048 : 1024,
-    lamps: !light,
+    dpr: mobile ? baseDpr : Math.min(baseDpr, Math.sqrt(maxPixels / area)),
+    mapSize: mobile || step > 0 ? 768 : 1024,
+    shadowFPS: step > 0 ? 12 : high ? 24 : 20,
+    lamps: high && step === 0,
+    reflection: high && step === 0,
+    reflectionSize: mobile ? 192 : 256,
+    reflectionFPS: mobile ? 8 : 12,
+    bloom: step < 2,
+    bloomSize: mobile ? 256 : high ? 384 : 256,
+    bloomFPS: mobile ? 15 : high ? 30 : 20,
   };
 }
 
 // Count sustained slow frames, ignoring tab switches and loading stalls.
-export function frameMonitor() {
+export function frameMonitor(minFPS = 27) {
   let seconds = 0,
     frames = 0,
     slowWindows = 0;
@@ -113,10 +122,26 @@ export function frameMonitor() {
     seconds += dt;
     frames++;
     if (seconds < 2) return false;
-    slowWindows = frames / seconds < 27 ? slowWindows + 1 : 0;
+    slowWindows = frames / seconds < minFPS ? slowWindows + 1 : 0;
     frames = seconds = 0;
     if (slowWindows < 2) return false;
     slowWindows = 0;
+    return true;
+  };
+}
+
+/** Separate expensive render passes from the display's animation refresh rate. */
+export function frameThrottle(fps: number) {
+  let next = -Infinity;
+  return (now: number) => {
+    if (
+      !Number.isFinite(now) ||
+      !Number.isFinite(fps) ||
+      fps <= 0 ||
+      now < next
+    )
+      return false;
+    next = now + 1000 / fps;
     return true;
   };
 }

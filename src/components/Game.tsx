@@ -142,11 +142,7 @@ export default function Game() {
   const { game, panel, setPanel, load, send, error, clearError, busy } =
     useGame();
   useEffect(() => {
-    try {
-      useGame.setState({ bloom: localStorage.getItem("senar.bloom") === "1" });
-    } catch {
-      /* Keep the default on restricted browsers. */
-    }
+    useGame.getState().loadGraphics();
     void load();
     const refresh = () => {
       if (!document.hidden) void load();
@@ -239,6 +235,8 @@ export default function Game() {
 }
 
 function Panels({ panel }: { panel: Panel }) {
+  const graphicsSaveError = useGame((s) => s.graphicsSaveError);
+  const performanceStep = useGame((s) => s.performanceStep);
   const mobile = useMobile();
   const linked = useGame((s) => s.linked);
   const { game, send, setPanel, busy, quality, setQuality, bloom, setBloom } =
@@ -897,6 +895,27 @@ function Panels({ panel }: { panel: Panel }) {
           <p>Permainan dijeda di perangkat ini.</p>
         </div>
         <DeviceLink />
+        <div className="setting-row">
+          <div>
+            <strong>Mode lancar · 1080p</strong>
+            <small
+              className="muted"
+              style={{ display: "block", margin: "6px 0 0" }}
+            >
+              Preset ringan untuk laptop gaming: kualitas Sedang, Bloom
+              nonaktif.
+            </small>
+          </div>
+          <button
+            className="outline-button"
+            onClick={() => {
+              setQuality("Sedang");
+              setBloom(false);
+            }}
+          >
+            Gunakan
+          </button>
+        </div>
         <label className="setting-row">
           Kualitas grafis
           <select
@@ -911,7 +930,11 @@ function Panels({ panel }: { panel: Panel }) {
         <label className="setting-row bloom-option">
           <span>
             Bloom
-            <small>Cahaya lembut di sekitar lampu dan pantulan terang</small>
+            <small>
+              {performanceStep >= 2
+                ? "Dikurangi sementara agar permainan tetap ringan; pilihanmu tetap tersimpan."
+                : "Cahaya lembut di sekitar lampu dan pantulan terang"}
+            </small>
           </span>
           <input
             type="checkbox"
@@ -925,6 +948,15 @@ function Panels({ panel }: { panel: Panel }) {
           <span>Audio</span>
           <span className="muted">Senyap · aset audio belum ditambahkan</span>
         </div>
+        <p className="muted" role="status">
+          {graphicsSaveError ??
+            "Perubahan kualitas grafis dan Bloom disimpan otomatis di browser ini."}
+        </p>
+        <p className="muted" role="status">
+          {performanceStep > 0
+            ? "Mode adaptif aktif: efek dikurangi setelah FPS turun. Preset tersimpan tetap sama."
+            : "Penyesuaian FPS otomatis aktif di desktop dan mobile. Pantulan lantai realtime tersedia pada kualitas Tinggi."}
+        </p>
         <div className="button-row">
           <button className="primary" onClick={() => setPanel(null)}>
             <Play size={16} /> Lanjut bermain

@@ -5,6 +5,7 @@ import * as T from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { frameThrottle } from "@/game/store-lighting";
 
 // Bake studio highlights once for glossy finishes, including the product viewer.
 export function StudioReflections() {
@@ -39,16 +40,15 @@ export function StudioReflections() {
 export function FloorReflection({
   extra,
   front,
-  compact,
-  light,
+  resolution,
+  fps,
 }: {
   extra: number;
   front: number;
-  compact: boolean;
-  light: boolean;
+  resolution: number;
+  fps: number;
 }) {
   const mirror = useMemo(() => {
-    const resolution = light ? 128 : compact ? 256 : 512;
     const surface = new Reflector(
       new T.PlaneGeometry(11 + extra, 8.8 + front),
       {
@@ -89,15 +89,13 @@ export function FloorReflection({
     mat.depthWrite = false;
     surface.renderOrder = -1;
     const draw = surface.onBeforeRender;
-    let last = -Infinity;
+    const refresh = frameThrottle(fps);
     surface.onBeforeRender = function (...args) {
-      const now = performance.now();
-      if (now - last < (light ? 125 : compact ? 65 : 33)) return;
-      last = now;
+      if (!refresh(performance.now())) return;
       draw.apply(this, args);
     };
     return surface;
-  }, [extra, front, compact, light]);
+  }, [extra, front, resolution, fps]);
   useLayoutEffect(
     () => () => {
       mirror.geometry.dispose();
@@ -119,10 +117,10 @@ void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 
 // Extract and blur highlights at reduced resolution. Composite only the glow
 // over the antialiased framebuffer, leaving text and base geometry untouched.
-function makeBloom(width: number, height: number, compact: boolean) {
+function makeBloom(width: number, height: number, resolution: number) {
   const frame = new T.FramebufferTexture(width, height);
   frame.minFilter = frame.magFilter = T.LinearFilter;
-  const scale = Math.min(1, (compact ? 320 : 540) / Math.max(width, height));
+  const scale = Math.min(1, resolution / Math.max(width, height));
   const w = Math.max(1, Math.round(width * scale)),
     h = Math.max(1, Math.round(height * scale));
   const a = new T.WebGLRenderTarget(w, h, { depthBuffer: false });
@@ -166,20 +164,22 @@ function makeBloom(width: number, height: number, compact: boolean) {
   );
   const quad = new FullScreenQuad(extract);
   return {
-    draw(gl: T.WebGLRenderer) {
-      gl.copyFramebufferToTexture(frame);
+    draw(gl: T.WebGLRenderer, refresh: boolean) {
       const auto = gl.autoClear;
       gl.autoClear = false;
       try {
-        gl.setRenderTarget(a);
-        quad.material = extract;
-        quad.render(gl);
-        gl.setRenderTarget(b);
-        quad.material = horizontal;
-        quad.render(gl);
-        gl.setRenderTarget(a);
-        quad.material = vertical;
-        quad.render(gl);
+        if (refresh) {
+          gl.copyFramebufferToTexture(frame);
+          gl.setRenderTarget(a);
+          quad.material = extract;
+          quad.render(gl);
+          gl.setRenderTarget(b);
+          quad.material = horizontal;
+          quad.render(gl);
+          gl.setRenderTarget(a);
+          quad.material = vertical;
+          quad.render(gl);
+        }
         gl.setRenderTarget(null);
         quad.material = overlay;
         quad.render(gl);
@@ -204,19 +204,26 @@ function makeBloom(width: number, height: number, compact: boolean) {
   };
 }
 
-export function Bloom({ compact }: { compact: boolean }) {
+export function Bloom({
+  resolution,
+  fps,
+}: {
+  resolution: number;
+  fps: number;
+}) {
   const { gl, size, viewport } = useThree();
   const width = Math.floor(size.width * viewport.dpr),
     height = Math.floor(size.height * viewport.dpr);
   const effect = useMemo(
-    () => makeBloom(width, height, compact),
-    [width, height, compact],
+    () => makeBloom(width, height, resolution),
+    [width, height, resolution],
   );
+  const refresh = useMemo(() => frameThrottle(fps), [fps, effect]);
   useLayoutEffect(() => () => effect.dispose(), [effect]);
   useFrame(({ scene, camera }) => {
     gl.render(scene, camera);
     if (gl.domElement.width === width && gl.domElement.height === height)
-      effect.draw(gl);
+      effect.draw(gl, refresh(performance.now()));
   }, 1);
   return null;
 }

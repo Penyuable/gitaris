@@ -34,6 +34,7 @@ import {
   FloorOcclusion,
   SoftShadow,
   AdaptiveResolution,
+  ShadowBudget,
 } from "./StoreLighting";
 import { Bloom, StudioReflections, FloorReflection } from "./StoreEffects";
 import { graphicsProfile } from "@/game/store-lighting";
@@ -762,7 +763,7 @@ function Room({
           )}
         </group>
       ))}
-      <StoreDecorations appearance={appearance} />
+      <StoreDecorations appearance={appearance} lamps={lamps} />
       {candidates
         .filter((p) => onDuty(game, p.id))
         .map((p) => (
@@ -933,8 +934,19 @@ export default function StoreScene() {
   const bloom = useGame((s) => s.bloom);
   const quality = useGame((s) => s.quality);
   const [step, setStep] = useState(0);
+  const [viewport, setViewport] = useState({ width: 1920, height: 1080 });
+  useLayoutEffect(() => {
+    const resize = () =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   useEffect(() => setStep(0), [quality, mobile]);
-  const profile = graphicsProfile(mobile, quality, step);
+  useEffect(() => {
+    useGame.setState({ performanceStep: step });
+  }, [step]);
+  const profile = graphicsProfile(mobile, quality, step, viewport);
   const panel = useGame((s) => s.panel);
   return (
     <>
@@ -945,13 +957,17 @@ export default function StoreScene() {
         camera={{ position: [13 + extra / 2, 12, 17 + front / 2], fov: 36 }}
         gl={{ antialias: true, alpha: false }}
       >
-        {mobile && !panel && step < 2 && (
+        {!panel && step < 2 && (
           <AdaptiveResolution
+            minFPS={mobile ? 27 : 50}
             reduce={() => setStep((n) => Math.min(2, n + 1))}
           />
         )}
         <StudioReflections />
-        {bloom && <Bloom compact={mobile} />}
+        {profile.dynamic && <ShadowBudget fps={profile.shadowFPS} />}
+        {bloom && profile.bloom && (
+          <Bloom resolution={profile.bloomSize} fps={profile.bloomFPS} />
+        )}
         <Framing mobile={mobile} extra={extra} front={front} />
         <color attach="background" args={["#e9e6dc"]} />
         <fog attach="fog" args={["#e9e6dc", 35, 65]} />
@@ -971,12 +987,14 @@ export default function StoreScene() {
           shadow-bias={-0.001}
         />
         <Suspense fallback={null}>
-          <FloorReflection
-            extra={extra}
-            front={front}
-            compact={mobile}
-            light={!profile.lamps}
-          />
+          {profile.reflection && (
+            <FloorReflection
+              extra={extra}
+              front={front}
+              resolution={profile.reflectionSize}
+              fps={profile.reflectionFPS}
+            />
+          )}
           <Room
             labels={labels}
             setNear={setNear}

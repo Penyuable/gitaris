@@ -46,8 +46,10 @@ function TallPlant({ position }: { position: [number, number, number] }) {
 }
 export default function StoreDecorations({
   appearance,
+  lamps = true,
 }: {
   appearance: Appearance;
+  lamps?: boolean;
 }) {
   const placed = appearance.placedDecorations;
   return (
@@ -171,18 +173,22 @@ export default function StoreDecorations({
               emissiveIntensity={2}
             />
           </mesh>
-          <pointLight
-            position={[-3.8, 2.6, -3.5]}
-            color="#ffdc9c"
-            intensity={3}
-            distance={4}
-          />
-          <pointLight
-            position={[0.9, 2.6, -3.5]}
-            color="#ffdc9c"
-            intensity={3}
-            distance={4}
-          />
+          {lamps && (
+            <>
+              <pointLight
+                position={[-3.8, 2.6, -3.5]}
+                color="#ffdc9c"
+                intensity={3}
+                distance={4}
+              />
+              <pointLight
+                position={[0.9, 2.6, -3.5]}
+                color="#ffdc9c"
+                intensity={3}
+                distance={4}
+              />
+            </>
+          )}
         </>
       )}
     </group>

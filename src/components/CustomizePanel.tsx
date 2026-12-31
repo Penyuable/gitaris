@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useGame } from "@/stores/game";
 import {
+  maxLogoBytes,
   accentColors,
   decorations,
   defaultAppearance,
@@ -41,9 +42,30 @@ export default function CustomizePanel() {
   const [name, setName] = useState(appearance.name);
   const [color, setColor] = useState(appearance.color);
   const [style, setStyle] = useState<StoreStyle>(appearance.style);
+  const [upload, setUpload] = useState<string | null | undefined>(undefined);
+  const [reading, setReading] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const logo = upload === undefined ? appearance.logo : upload;
+  function chooseLogo(file: File) {
+    setLogoError("");
+    if (file.type !== "image/png" || file.size > maxLogoBytes) {
+      setLogoError("Pilih gambar PNG maksimal 2 MB.");
+      return;
+    }
+    setReading(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setUpload(String(reader.result));
+      setSaved(false);
+    };
+    reader.onerror = () => setLogoError("Gambar tidak dapat dibaca.");
+    reader.onloadend = () => setReading(false);
+    reader.readAsDataURL(file);
+  }
   const [saved, setSaved] = useState(false);
   const palette = storeStyles.find((s) => s.id === style)!;
   const changed =
+    upload !== undefined ||
     name.trim() !== appearance.name ||
     color !== appearance.color ||
     style !== appearance.style;
@@ -63,8 +85,12 @@ export default function CustomizePanel() {
         className="customize-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          await send({ type: "customize", name, color, style });
-          if (!useGame.getState().error) setSaved(true);
+          if (reading || busy || !changed) return;
+          await send({ type: "customize", name, color, style, logo: upload });
+          if (!useGame.getState().error) {
+            setSaved(true);
+            setUpload(undefined);
+          }
         }}
       >
         <div
@@ -72,6 +98,7 @@ export default function CustomizePanel() {
           style={{ background: palette.walls }}
         >
           <div className="preview-sign" style={{ background: color }}>
+            {logo && <img alt="" src={logo} />}
             <strong>{name.trim() || "Nama tokomu"}</strong>
             <small>GUITARS & GOOD COMPANY</small>
           </div>
@@ -83,6 +110,7 @@ export default function CustomizePanel() {
             className="preview-counter"
             style={{ background: color, borderTopColor: palette.top }}
           >
+            {logo && <img alt="" src={logo} />}
             <span>{name.trim() || "Nama tokomu"}</span>
           </div>
           <span className="preview-caption">PRATINJAU WARNA & GAYA</span>
@@ -104,6 +132,51 @@ export default function CustomizePanel() {
             {name.length}/32 karakter · tampil di HUD dan papan toko
           </small>
         </label>
+        <div className="logo-editor">
+          {logo && <img src={logo} alt="Logo toko" />}
+          <div>
+            <strong>Logo toko</strong>
+            <p>
+              PNG hingga 2 MB · Otomatis disimpan sebagai WebP hingga 256 px
+              dengan transparansi.
+            </p>
+            <div className="button-row">
+              <label className="outline-button logo-upload">
+                {reading ? "Membaca…" : logo ? "Ganti PNG" : "Pilih PNG"}
+                <input
+                  type="file"
+                  accept="image/png"
+                  aria-label="Unggah logo PNG"
+                  disabled={busy || reading}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) chooseLogo(file);
+                  }}
+                />
+              </label>
+              {logo && (
+                <button
+                  type="button"
+                  disabled={busy || reading}
+                  className="text-button"
+                  onClick={() => {
+                    setUpload(appearance.logo ? null : undefined);
+                    setSaved(false);
+                    setLogoError("");
+                  }}
+                >
+                  Hapus logo
+                </button>
+              )}
+            </div>
+            {logoError && (
+              <p role="alert" className="expense">
+                {logoError}
+              </p>
+            )}
+          </div>
+        </div>
         <fieldset className="color-picker">
           <legend>Warna aksen toko</legend>
           <div>
@@ -163,10 +236,10 @@ export default function CustomizePanel() {
           </div>
         </fieldset>
         <div className="customize-save">
-          <small>Nama, warna, dan gaya bisa diganti gratis.</small>
+          <small>Nama, logo, warna, dan gaya bisa diganti gratis.</small>
           <button
             className="primary"
-            disabled={busy || !changed || name.trim().length < 2}
+            disabled={reading || busy || !changed || name.trim().length < 2}
             type="submit"
           >
             <Check size={16} />

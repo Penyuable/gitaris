@@ -1,3 +1,5 @@
+import { convertLogo } from "@/server/logo";
+import { maxLogoBytes } from "@/game/customization";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -16,6 +18,12 @@ const schema = z
       "buyDecoration",
       "toggleDecoration",
       "purchase",
+      "listOnline",
+      "unlist",
+      "sellOnline",
+      "declineOnline",
+      "bidUsed",
+      "buyUsed",
       "receive",
       "qc",
       "repair",
@@ -26,7 +34,15 @@ const schema = z
       "sale",
       "reject",
       "upgrade",
+      "hire",
+      "schedule",
     ]),
+    logo: z
+      .string()
+      .max(4 * Math.ceil(maxLogoBytes / 3) + 22)
+      .nullable()
+      .optional(),
+    active: z.boolean().optional(),
     id: z.string().max(100).optional(),
     productId: z.string().max(30).optional(),
     supplierId: z.string().max(30).optional(),
@@ -80,6 +96,11 @@ export async function POST(req: Request) {
         { status: 403 },
       );
     const command = schema.parse(await req.json());
+    if (command.logo !== undefined) {
+      if (command.type !== "customize")
+        throw Error("Logo hanya dapat diubah lewat Desain toko.");
+      if (command.logo !== null) command.logo = await convertLogo(command.logo);
+    }
     return NextResponse.json({
       state: await gameRequest(await session(), command),
     });

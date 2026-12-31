@@ -2326,8 +2326,6 @@ body {
   z-index: 1;
 }
 .preview-sign strong {
-  font-family: Georgia, serif;
-  font-weight: 400;
   font-size: 23px;
   max-width: 100%;
   overflow: hidden;
@@ -2360,7 +2358,6 @@ body {
   z-index: 2;
 }
 .preview-counter > span {
-  font-family: Georgia, serif;
   max-width: 125px;
   overflow: hidden;
   white-space: nowrap;
@@ -2823,5 +2820,125 @@ body {
   .day-end-stats strong {
     margin-left: auto;
     font-size: 13px;
+  }
+}
+.market-tabs {
+  margin-bottom: 16px;
+}
+.instrument-preview {
+  height: 245px;
+  background: radial-gradient(#fffdf5, #e2e3d7);
+  border-radius: 10px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.hud-store-name > strong,
+.preview-sign strong,
+.preview-counter > span {
+  font-family: system-ui, "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.hud-emblem:has(img) {
+  transform: none;
+}
+.hud-emblem img {
+  width: 85%;
+  height: 85%;
+  max-height: 38px;
+  object-fit: contain;
+}
+.preview-sign:has(img) {
+  padding-left: 68px;
+}
+.preview-counter:has(img) {
+  padding-left: 34px;
+}
+.preview-counter:has(img) span {
+  max-width: 99px;
+}
+.preview-sign img,
+.preview-counter img {
+  position: absolute;
+  left: 10px;
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.preview-counter img {
+  width: 26px;
+  height: 26px;
+  left: 6px;
+}
+.logo-editor {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #cbd7bd;
+  color: #526845;
+  font-size: 13px;
+}
+.logo-editor > img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #e8ecdf;
+}
+.logo-editor p,
+.upgrade-card p,
+.upgrade-card small {
+  color: #54674a;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.logo-editor .expense {
+  color: #a63226;
+}
+.logo-upload {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.logo-upload:focus-within {
+  outline: 2px solid #465e35;
+}
+.logo-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.upgrade-card > button,
+.upgrade-card > .avatar,
+.upgrade-card > svg {
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .upgrade-card {
+    flex-wrap: wrap;
+    padding: 14px;
+    gap: 10px;
+  }
+  .upgrade-card > div:not(.avatar) {
+    flex: 1;
+    min-width: 65%;
+  }
+  .upgrade-card > button {
+    width: 100%;
+  }
+  .logo-editor {
+    flex-wrap: wrap;
+  }
+  .preview-sign {
+    width: 90%;
   }
 }

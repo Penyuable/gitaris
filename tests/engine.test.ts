@@ -7,9 +7,9 @@ import {
   pricing,
 } from "../src/game/engine";
 import { catalog } from "../src/game/catalog";
-test("catalog contains thirty distinct original products", () => {
-  assert.equal(catalog.length, 30);
-  assert.equal(new Set(catalog.map((p) => p.id)).size, 30);
+test("catalog contains 32 distinct original products", () => {
+  assert.equal(catalog.length, 32);
+  assert.equal(new Set(catalog.map((p) => p.id)).size, 32);
 });
 test("purchase → delivery → QC → price → display preserves money and stock", () => {
   let s = initialState();
@@ -129,4 +129,70 @@ test("capacity, malformed prices, and level requirements are enforced", () => {
   const n = applyCommand(s, { type: "upgrade", id: "rack" });
   assert.equal(n.cash, 23500000);
   assert.throws(() => applyCommand(n, { type: "upgrade", id: "rack" }));
+});
+
+test("online stock is reserved, bids can be declined and settlement is atomic", () => {
+  let s = applyCommand(initialState(), { type: "listOnline", id: "starter" });
+  const id = "starter";
+  assert.equal(s.inventory[0].location, "Online");
+  for (const type of ["display", "listOnline", "price", "sellOnline"])
+    assert.throws(() => applyCommand(s, { type, id, price: 2000000 }));
+  advance(s, 30);
+  assert.equal(s.inventory[0].listing?.bid, undefined);
+  s = applyCommand(s, { type: "openStore" });
+  advance(s, 15);
+  const bid = s.inventory[0].listing!.bid!;
+  assert.ok(bid > 0 && bid <= 2690000);
+  assert.throws(() =>
+    applyCommand(s, { type: "sellOnline", id, price: bid + 1 }),
+  );
+  s = applyCommand(s, { type: "declineOnline", id, price: bid });
+  assert.equal(s.inventory[0].listing?.bid, undefined);
+  advance(s, 15);
+  const price = s.inventory[0].listing!.bid!;
+  const command = { type: "sellOnline", id, price };
+  s = applyCommand(s, command);
+  assert.equal(s.cash, 25000000 + price);
+  assert.equal(s.ledger[0].cost, 2100000);
+  assert.equal(s.inventory.length, 1);
+  assert.equal(s.sales, 1);
+  assert.throws(() => applyCommand(s, command));
+  s = applyCommand(s, { type: "listOnline", id: "starter2" });
+  s = applyCommand(s, { type: "unlist", id: "starter2" });
+  assert.equal(s.inventory[0].location, "Gudang");
+  assert.equal(s.inventory[0].listing, undefined);
+});
+test("visitor counters before purchase, used stock requires QC and cannot be returned to supplier", () => {
+  let s = applyCommand(initialState(), { type: "openStore" });
+  advance(s, 10);
+  advance(s, 46);
+  const c = s.customers[1],
+    id = c.id,
+    ask = c.seller!.ask;
+  assert.throws(() => applyCommand(s, { type: "buyUsed", id, price: ask }));
+  assert.throws(() => applyCommand(s, { type: "offer", id }));
+  s = applyCommand(s, { type: "bidUsed", id, price: 1000 });
+  const price = s.customers[1].seller!.ask;
+  assert.ok(price < ask && price > 1000);
+  assert.equal(s.cash, 25000000);
+  const buy = { type: "buyUsed", id, price };
+  assert.throws(() => applyCommand({ ...s, cash: 1 }, buy));
+  assert.throws(() =>
+    applyCommand({ ...s, inventory: Array(30).fill(s.inventory[0]) }, buy),
+  );
+  s = applyCommand(s, buy);
+  assert.equal(s.cash, 25000000 - price);
+  assert.equal(s.ledger[0].amount, -price);
+  assert.throws(() => applyCommand(s, buy));
+  const item = s.inventory[2];
+  assert.equal(item.location, "QC");
+  assert.throws(() => applyCommand(s, { type: "listOnline", id: item.id }));
+  item.defective = true;
+  s = applyCommand(s, { type: "qc", id: item.id, checks: Array(6).fill(true) });
+  assert.throws(() => applyCommand(s, { type: "return", id: item.id }));
+  s = applyCommand(s, { type: "repair", id: item.id });
+  assert.equal(
+    applyCommand(s, { type: "listOnline", id: item.id }).inventory[2].location,
+    "Online",
+  );
 });

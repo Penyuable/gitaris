@@ -9,7 +9,9 @@ import {
 import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import * as THREE from "three";
 import { useGame, type Panel } from "@/stores/game";
+import { staff, onDuty, premises } from "@/game/business";
 import { catalog } from "@/game/catalog";
+import { Instrument } from "./Instrument";
 import StoreSign from "./StoreSign";
 import StoreDecorations from "./StoreDecorations";
 import { defaultAppearance, storeStyles } from "@/game/customization";
@@ -41,98 +43,17 @@ function Box({
     </RoundedBox>
   );
 }
-export function Guitar({
-  color = "#d7a36a",
-  position = [0, 0, 0],
-  rotation = [0, 0, 0],
-  scale = 1,
-}: {
-  color?: string;
-  position?: [number, number, number];
-  rotation?: [number, number, number];
-  scale?: number;
-}) {
-  const shape = useMemo(() => {
-    const s = new THREE.Shape();
-    s.moveTo(0, -0.5);
-    s.bezierCurveTo(-0.6, -0.5, -0.58, 0, -0.32, 0.14);
-    s.bezierCurveTo(-0.16, 0.22, -0.3, 0.45, -0.2, 0.49);
-    s.lineTo(-0.08, 0.3);
-    s.lineTo(0.08, 0.3);
-    s.bezierCurveTo(0.18, 0.53, 0.29, 0.54, 0.24, 0.28);
-    s.bezierCurveTo(0.15, 0.08, 0.56, 0.06, 0.46, -0.25);
-    s.bezierCurveTo(0.42, -0.49, 0.2, -0.53, 0, -0.5);
-    return s;
-  }, []);
-  return (
-    <group position={position} rotation={rotation} scale={scale}>
-      <mesh castShadow>
-        <extrudeGeometry
-          args={[
-            shape,
-            {
-              depth: 0.12,
-              bevelEnabled: true,
-              bevelSize: 0.045,
-              bevelThickness: 0.04,
-              bevelSegments: 2,
-              steps: 1,
-            },
-          ]}
-        />
-        <meshStandardMaterial color={color} roughness={0.34} />
-      </mesh>
-      <Box p={[0, 0.76, 0.065]} s={[0.12, 1.05, 0.085]} c="#5a3f2d" />
-      <Box p={[0, 1.39, 0.06]} s={[0.19, 0.3, 0.1]} c="#ddb97e" />
-      <Box p={[0, -0.06, 0.19]} s={[0.17, 0.09, 0.025]} c="#e8e3d9" />
-      <Box p={[0, 0.16, 0.19]} s={[0.17, 0.08, 0.025]} c="#e8e3d9" />
-      <Box p={[0, -0.3, 0.18]} s={[0.2, 0.07, 0.04]} c="#aaa9a1" />
-      {Array.from({ length: 6 }, (_, i) => (
-        <Box
-          key={i}
-          p={[(i - 2.5) * 0.015, 0.44, 0.207]}
-          s={[0.003, 1.47, 0.003]}
-          c="#c8c9bb"
-        />
-      ))}
-      {Array.from({ length: 11 }, (_, i) => (
-        <Box
-          key={i}
-          p={[0, 0.3 + i * 0.085, 0.115]}
-          s={[0.115, 0.008, 0.008]}
-          c="#c3bca8"
-        />
-      ))}
-      {[0, 1, 2].map((i) => (
-        <group key={i}>
-          <Box
-            p={[-0.13, 1.3 + i * 0.075, 0.06]}
-            s={[0.06, 0.035, 0.04]}
-            c="#c0c1b5"
-          />
-          <Box
-            p={[0.13, 1.3 + i * 0.075, 0.06]}
-            s={[0.06, 0.035, 0.04]}
-            c="#c0c1b5"
-          />
-        </group>
-      ))}
-      <mesh position={[0.26, -0.17, 0.2]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.037, 0.037, 0.04, 10]} />
-        <meshStandardMaterial color="#dfd6bb" />
-      </mesh>
-    </group>
-  );
-}
 function Person({
   position,
   color = "#657b5c",
   player = false,
+  employee = false,
   index = 0,
 }: {
   position: [number, number, number];
   color?: string;
   player?: boolean;
+  employee?: boolean;
   index?: number;
 }) {
   const group = useRef<THREE.Group>(null);
@@ -142,6 +63,7 @@ function Person({
   const pos = useRef(new THREE.Vector3(...position));
   const [near, setNear] = useState("");
   const panel = useGame((s) => s.panel);
+  const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const hasBench = useGame((s) =>
     Boolean(s.game?.appearance?.placedDecorations.includes("bench")),
   );
@@ -169,7 +91,8 @@ function Person({
       if (e.code === "KeyE" && !panel) {
         const x = pos.current.x,
           z = pos.current.z;
-        if (x > 2 && z < -1) setPanel("qc");
+        if (x > 5.6) setPanel("inventory");
+        else if (x > 2 && z < -1) setPanel("qc");
         else if (x > 2 && z > 1) setPanel("orders");
         else if (x < -2 && z > 0.8) setPanel("market");
         else setPanel("customers");
@@ -200,7 +123,7 @@ function Person({
         const nx = THREE.MathUtils.clamp(
           pos.current.x + (dx / length) * speed,
           -4.6,
-          4.6,
+          4.6 + extra,
         );
         const nz = THREE.MathUtils.clamp(
           pos.current.z + (dz / length) * speed,
@@ -209,8 +132,9 @@ function Person({
         );
         const blocked = (x: number, z: number) =>
           (x < -2.4 && z > 0.8 && z < 2.5) ||
-          (x > 3.1 && z < -1.9) ||
-          (x > 3.3 && z > 1.6) ||
+          (x > 3.1 && x < 5.55 && z < -1.9) ||
+          (x > 5.55 && (z < -2.3 || z > 2.4)) ||
+          (x > 3.3 && x < 5.55 && z > 1.6) ||
           (x > -0.6 && x < 1.5 && z > -0.9 && z < 0.7) ||
           (hasBench && x > -4.7 && x < -1.8 && z > 2.9) ||
           (hasPlants && x > -1.95 && x < -1.05 && z < -2.6) ||
@@ -224,16 +148,22 @@ function Person({
       }
       group.current.position.copy(pos.current);
       const n =
-        pos.current.x > 2 && pos.current.z < -1
-          ? "Meja quality control"
-          : pos.current.x > 2 && pos.current.z > 1
-            ? "Area pengiriman"
-            : pos.current.x < -2 && pos.current.z > 0.8
-              ? "Komputer · Tokopaedi"
-              : "Pelanggan & kasir";
+        pos.current.x > 5.6
+          ? "Inventori"
+          : pos.current.x > 2 && pos.current.z < -1
+            ? "Meja quality control"
+            : pos.current.x > 2 && pos.current.z > 1
+              ? "Area pengiriman"
+              : pos.current.x < -2 && pos.current.z > 0.8
+                ? "Komputer · Tokopaedi"
+                : "Pelanggan & kasir";
       if (near !== n) setNear(n);
       target.current.set(pos.current.x * 0.16, 0.7, pos.current.z * 0.14);
       if (camera.userData.follow) camera.lookAt(target.current);
+    } else if (employee) {
+      group.current.rotation.y = paused
+        ? 0
+        : Math.sin(clock.elapsedTime * 0.8) * 0.18;
     } else if (!paused) {
       const t = clock.elapsedTime * 0.25 + index * 2;
       group.current.position.x = position[0] + Math.sin(t) * 0.6;
@@ -269,6 +199,9 @@ function Person({
         <Box p={[0, -0.27, 0]} s={[0.17, 0.55, 0.19]} c="#424945" />
         <Box p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
       </group>
+      {employee && (
+        <Box p={[0.095, 1.1, 0.155]} s={[0.13, 0.075, 0.015]} c="#f7db98" />
+      )}
       {player && !panel && (
         <Html
           zIndexRange={[20, 0]}
@@ -348,17 +281,22 @@ function Room() {
         .getStyle(),
     [appearance.color],
   );
+  const { extra, stages } = premises(game);
   const display = game.inventory.filter((i) => i.location === "Display");
   return (
     <group>
       <Box
-        p={[0, -0.22, 0]}
-        s={[11.6, 0.42, 9.3]}
+        p={[extra / 2, -0.22, 0]}
+        s={[11.6 + extra, 0.42, 9.3]}
         c={palette.floor[0]}
         r={0.12}
       />
-      <Box p={[0, -0.42, 0]} s={[11.8, 0.15, 9.5]} c="#e5dcca" />
-      {Array.from({ length: 22 }, (_, i) => (
+      <Box
+        p={[extra / 2, -0.42, 0]}
+        s={[11.8 + extra, 0.15, 9.5]}
+        c="#e5dcca"
+      />
+      {Array.from({ length: 22 + extra * 2 }, (_, i) => (
         <Box
           key={i}
           p={[-5.25 + i * 0.5, 0.005, 0]}
@@ -366,10 +304,18 @@ function Room() {
           c={palette.floor[i % 4]}
         />
       ))}
-      <Box p={[0, 1.6, -4.4]} s={[11.4, 3.2, 0.16]} c={palette.walls} />
+      <Box
+        p={[extra / 2, 1.6, -4.4]}
+        s={[11.4 + extra, 3.2, 0.16]}
+        c={palette.walls}
+      />
       <Box p={[-5.6, 1.6, 0]} s={[0.16, 3.2, 8.9]} c={palette.walls} />
-      <Box p={[5.6, 0.38, 0]} s={[0.16, 0.76, 8.9]} c={palette.walls} />
-      <Box p={[0, 0.13, -4.25]} s={[11.2, 0.2, 0.12]} c={palette.trim} />
+      <Box p={[5.6 + extra, 0.38, 0]} s={[0.16, 0.76, 8.9]} c={palette.walls} />
+      <Box
+        p={[extra / 2, 0.13, -4.25]}
+        s={[11.2 + extra, 0.2, 0.12]}
+        c={palette.trim}
+      />
       <Box p={[-5.45, 0.13, 0]} s={[0.12, 0.2, 8.7]} c={palette.trim} />
       <Box p={[-1.5, 1.75, -4.26]} s={[6.9, 2.2, 0.13]} c={appearance.color} />
       {Array.from({ length: 27 }, (_, i) => (
@@ -380,7 +326,7 @@ function Room() {
           c={slatColor}
         />
       ))}
-      <StoreSign kind="wall" name={appearance.name} />
+      <StoreSign kind="wall" name={appearance.name} logo={appearance.logo} />
       {Array.from({ length: 6 }, (_, i) => (
         <group key={i}>
           <Box
@@ -388,9 +334,9 @@ function Room() {
             s={[0.11, 0.13, 0.3]}
             c="#4d5142"
           />
-          <Guitar
-            color={catalog[i].color}
-            position={[-4.25 + i * 1.06, 1.15, -3.91]}
+          <Instrument
+            product={catalog[[0, 1, 30, 3, 2, 31][i]]}
+            position={[-4.25 + i * 1.06, 1.31, -3.91]}
             scale={0.74}
             rotation={[0, 0, 0.08 * (i % 2 ? 1 : -1)]}
           />
@@ -431,27 +377,30 @@ function Room() {
       <Box p={[-4.2, 1.34, 1.6]} s={[0.08, 0.4, 0.09]} c="#454c3d" />
       <Box p={[-4.2, 1.28, 1.9]} s={[0.65, 0.04, 0.25]} c="#4d5448" />
       <Box p={[-3, 1.35, 1.8]} s={[0.4, 0.23, 0.35]} c="#465043" />
-      <StoreSign kind="counter" name={appearance.name} />
+      <StoreSign kind="counter" name={appearance.name} logo={appearance.logo} />
       <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c={palette.wood} />
       <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c={palette.top} />
-      {Array.from({ length: 6 }, (_, i) => (
-        <group key={i}>
-          <Box
-            p={[-0.2 + (i % 3) * 0.65, 1.2, -0.4 + Math.floor(i / 3) * 0.48]}
-            s={[0.36, 0.15, 0.3]}
-            c={["#b47958", "#7d998c", "#bcad75"][i % 3]}
-          />
-          <Box
-            p={[-0.2 + (i % 3) * 0.65, 1.3, -0.42 + Math.floor(i / 3) * 0.48]}
-            s={[0.04, 0.05, 0.04]}
-            c="#373f36"
-          />
-        </group>
+      {[12, 14, 16, 13, 17, 19].map((index, i) => (
+        <Instrument
+          key={index}
+          product={catalog[index]}
+          position={[
+            -0.2 + (i % 3) * 0.67,
+            1.26,
+            -0.38 + Math.floor(i / 3) * 0.55,
+          ]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={0.56}
+        />
       ))}
       <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c={palette.wood} />
       <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c={palette.top} />
-      <Guitar
-        color="#c28e5b"
+      <Instrument
+        product={
+          catalog.find(
+            (p) => p.id === game.inventory.find((i) => !i.checked)?.productId,
+          ) ?? catalog[2]
+        }
         position={[4.3, 1.2, -2.7]}
         rotation={[-Math.PI / 2, 0, Math.PI / 2]}
         scale={0.65}
@@ -461,8 +410,8 @@ function Room() {
         <group key={item.id} position={[2.6 + i * 0.75, 0, 0.6]}>
           <Box p={[0, 0.1, 0]} s={[0.5, 0.1, 0.55]} c="#414b3e" />
           <Box p={[0, 0.65, -0.12]} s={[0.045, 1.2, 0.045]} c="#414b3e" />
-          <Guitar
-            color={catalog.find((p) => p.id === item.productId)?.color}
+          <Instrument
+            product={catalog.find((p) => p.id === item.productId)!}
             position={[0, 0.6, 0]}
             scale={0.65}
             rotation={[0, -0.35, 0.05]}
@@ -532,6 +481,51 @@ function Room() {
         panel="orders"
       />
       <StoreDecorations appearance={appearance} />
+      {staff
+        .filter((p) => onDuty(game, p.id))
+        .map((p) => (
+          <Person
+            key={p.id}
+            employee
+            position={[...p.position]}
+            color={appearance.color}
+          />
+        ))}
+      {Array.from({ length: stages }, (_, stage) => {
+        const x = 7 + stage * 3;
+        return (
+          <group key={stage} position={[x, 0, 0]}>
+            <Box
+              p={[0, 1.65, -4.2]}
+              s={[2.8, 2.45, 0.15]}
+              c={appearance.color}
+            />
+            <Box p={[0, 0.04, 0]} s={[2.6, 0.025, 3.5]} c={palette.trim} />
+            {[-3.45, 3.05].map((z, row) => (
+              <group key={z} position={[0, 0, z]}>
+                <Box p={[0, 0.37, 0]} s={[2.8, 0.74, 0.86]} c={palette.wood} />
+                <Box p={[0, 0.76, 0]} s={[2.9, 0.08, 0.93]} c={palette.top} />
+                {[-0.9, 0, 0.9].map((offset, i) => {
+                  const index = stage * 6 + row * 3 + i;
+                  const unit = display[4 + index];
+                  return (
+                    <Instrument
+                      key={i}
+                      product={
+                        catalog.find((p) => p.id === unit?.productId) ??
+                        catalog[[0, 1, 30, 3, 2, 31][index % 6]]
+                      }
+                      position={[offset, 1.19, 0]}
+                      scale={0.71}
+                      rotation={[0, -0.15, 0]}
+                    />
+                  );
+                })}
+              </group>
+            ))}
+          </group>
+        );
+      })}
       <Person player position={[-1.6, 0, 1.8]} color="#e1be80" />
       {game.customers.map((c, i) => (
         <group key={c.id}>
@@ -542,7 +536,7 @@ function Room() {
           />
           <Hotspot
             position={[-2 + i * 1.9, 2.1, -1.2 + i * 0.4]}
-            label={c.name}
+            label={c.seller ? c.name + " · Jual barang" : c.name}
             icon="···"
             panel="customers"
           />
@@ -552,11 +546,11 @@ function Room() {
         <>
           <Box p={[2, 0.35, 3.4]} s={[2, 0.6, 0.5]} c="#8b785b" />
           {[0, 1, 2].map((i) => (
-            <Guitar
+            <Instrument
               key={i}
               position={[1.3 + i * 0.65, 0.9, 3.4]}
               scale={0.55}
-              color={catalog[i + 3].color}
+              product={catalog[i + 3]}
             />
           ))}
         </>
@@ -565,6 +559,7 @@ function Room() {
   );
 }
 export default function StoreScene() {
+  const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
   const quality = useGame((s) => s.quality);
   const panel = useGame((s) => s.panel);
   return (
@@ -594,7 +589,7 @@ export default function StoreScene() {
         <ContactShadows
           position={[0, -0.51, 0]}
           opacity={0.28}
-          scale={24}
+          scale={24 + extra * 2}
           blur={2.7}
           far={8}
           resolution={256}
@@ -603,9 +598,9 @@ export default function StoreScene() {
       <OrbitControls
         makeDefault
         enabled={panel === null}
-        target={[0, 0.8, 0]}
+        target={[extra / 2, 0.8, 0]}
         minDistance={12}
-        maxDistance={27}
+        maxDistance={27 + extra}
         minPolarAngle={0.48}
         maxPolarAngle={1.25}
         enablePan={false}

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import assert from "node:assert/strict";
 const base = process.env.TEST_URL || "http://localhost:3000";
 const initial = await fetch(`${base}/api/game`);
@@ -22,9 +23,17 @@ assert.equal(state.open, false);
 assert.equal(state.minute, 480);
 state = (await command({ type: "tick" })).state;
 assert.equal(state.minute, 480);
+assert.equal((await command({ type: "hire", id: "sales" })).status, 400);
+assert.equal((await command({ type: "upgrade", id: "wing" })).status, 400);
+const png = await sharp({
+  create: { width: 512, height: 512, channels: 4, background: "#aaccee99" },
+})
+  .png()
+  .toBuffer();
 const customized = await command({
   type: "customize",
   name: "Rumah Nada",
+  logo: "data:image/png;base64," + png.toString("base64"),
   color: "#aa7866",
   style: "modern",
 });
@@ -83,9 +92,19 @@ assert.equal(reload.state.appearance.name, "Rumah Nada");
 assert.equal(reload.state.appearance.style, "modern");
 assert.equal(reload.state.appearance.color, "#aa7866");
 assert.deepEqual(reload.state.appearance.ownedDecorations, ["vinyl"]);
+assert.ok(reload.state.appearance.logo.startsWith("data:image/webp;base64,"));
+const cleared = await command({
+  type: "customize",
+  name: "Rumah Nada",
+  color: "#aa7866",
+  style: "modern",
+  logo: null,
+});
+assert.equal(cleared.status, 200);
+assert.equal(cleared.state.appearance.logo, undefined);
 const reopen = await command({ type: "openStore" });
 assert.equal(reopen.state.minute, 1920);
 assert.equal(reopen.state.open, true);
 console.log(
-  "Store HTTP checks passed: customization, decor purchase/placement, validation, next-day 08:00, overnight shipment, save/reload and manual reopening.",
+  "Store HTTP checks passed: level locks, WebP logo conversion and removal, customization, decor purchase/placement, validation, next-day 08:00, overnight shipment, save/reload and manual reopening.",
 );

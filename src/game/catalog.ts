@@ -19,15 +19,15 @@ export interface Product {
 const entries: [string, string, Category, string, number, string][] = [
   ["Fendi", "Coast 60", "Gitar", "Strat-style", 3500000, "#e5b56a"],
   ["Fendi", "Daybreak", "Gitar", "Tele-style", 4200000, "#77b8a6"],
-  ["Gisbon", "Ember One", "Gitar", "Single cut", 6500000, "#b96539"],
-  ["Pieres", "Aurora 24", "Gitar", "Double cut", 8000000, "#818bbf"],
+  ["Gisbon", "Ember One", "Gitar", "Les Paul-style", 6500000, "#b96539"],
+  ["Pieres", "Aurora 24", "Gitar", "PRS-style", 8000000, "#818bbf"],
   ["Ibanex", "Velocity", "Gitar", "Superstrat", 3900000, "#636b73"],
   ["Yahema", "Breeze 112", "Gitar", "Double cut", 2100000, "#cfdbc7"],
   ["Squeer", "Sunday Club", "Gitar", "Strat-style", 2600000, "#dc947b"],
   ["Epitone", "Maple Hollow", "Gitar", "Hollow body", 4800000, "#b78041"],
   ["Yahema", "Cedar Folk", "Gitar", "Acoustic", 1700000, "#d5ae75"],
   ["Fendi", "Low Tide", "Gitar", "Bass", 3900000, "#8dada1"],
-  ["Pieres", "Midnight SE", "Gitar", "Double cut", 5600000, "#4e6673"],
+  ["Pieres", "Midnight SE", "Gitar", "PRS-style", 5600000, "#4e6673"],
   ["Ibanex", "Nova Seven", "Gitar", "Superstrat", 6100000, "#91809e"],
   ["Bossin", "Amber Drive", "Efek", "Overdrive", 650000, "#b99555"],
   ["Bossin", "Iron Dist", "Efek", "Distortion", 720000, "#be7864"],
@@ -47,6 +47,8 @@ const entries: [string, string, Category, string, number, string][] = [
   ["Senara", "Tour Bag", "Aksesori", "Gig bag", 280000, "#69746a"],
   ["Senara", "Road Case", "Aksesori", "Hard case", 750000, "#876c54"],
   ["Senara", "Power Hub", "Aksesori", "Power supply", 390000, "#647379"],
+  ["Fendi", "Drift 62", "Gitar", "Jazzmaster offset", 4600000, "#79bfd0"],
+  ["Gisbon", "Devil Twin", "Gitar", "SG-style", 5900000, "#a32737"],
 ];
 export const catalog: Product[] = entries.map(
   (
@@ -67,10 +69,26 @@ export const catalog: Product[] = entries.map(
     specifications:
       category === "Gitar"
         ? {
-            Body: "Solid basswood",
+            Body: subcategory,
             Neck: "Maple · satin",
-            Pickup: "Senara dual coil",
-            Senar: "6 · nickel",
+            Pickup:
+              subcategory === "Acoustic"
+                ? "Akustik"
+                : subcategory === "Tele-style" ||
+                    subcategory === "Jazzmaster offset"
+                  ? "2 single coil"
+                  : [
+                        "PRS-style",
+                        "SG-style",
+                        "Les Paul-style",
+                        "Hollow body",
+                        "Bass",
+                      ].includes(subcategory)
+                    ? "2 dual coil"
+                    : "3 single coil",
+            Senar:
+              (subcategory === "Bass" ? 4 : model === "Nova Seven" ? 7 : 6) +
+              " · nickel",
           }
         : { Material: "Studio grade", Garansi: "12 bulan" },
     description: `${subcategory} pilihan untuk musisi. Desain orisinal, siap menemani perjalanan musikmu.`,

@@ -91,7 +91,9 @@ export const decorations = [
     icon: "light",
   },
 ] as const;
+export const maxLogoBytes = 2 * 1024 * 1024;
 export interface Appearance {
+  logo?: string;
   name: string;
   color: string;
   style: StoreStyle;

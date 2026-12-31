@@ -1,3 +1,12 @@
+import {
+  baseCapacity,
+  expansions,
+  staff,
+  hiringLevel,
+  onDuty,
+  premises,
+  type Employee,
+} from "./business";
 import { catalog, suppliers } from "./catalog";
 import {
   defaultAppearance,
@@ -8,14 +17,15 @@ import {
 export const BALANCE = {
   startingCash: 25000000,
   daySeconds: 1200,
-  displayCapacity: 8,
-  warehouseCapacity: 30,
+  ...baseCapacity,
   xpPerLevel: 150,
   morningMinute: 480,
   closingMinute: 1260,
 };
-export type Location = "QC" | "Gudang" | "Display" | "Rusak";
+export type Location = "QC" | "Gudang" | "Display" | "Rusak" | "Online";
 export interface Item {
+  listing?: { due: number; bid?: number };
+  used?: boolean;
   id: string;
   productId: string;
   cost: number;
@@ -47,6 +57,7 @@ export interface Customer {
   patience: number;
   productId?: string;
   offer?: number;
+  seller?: { ask: number; rounds: number; bid?: number; agreed?: boolean };
 }
 export interface Ledger {
   id: string;
@@ -70,6 +81,7 @@ export interface State {
   customers: Customer[];
   ledger: Ledger[];
   notifications: string[];
+  employees: Employee[];
   upgrades: string[];
   sales: number;
   visitors: number;
@@ -137,6 +149,7 @@ export function initialState(): State {
     notifications: [
       "Selamat datang! Toko kecil, mimpi besar. Mulai dengan membeli gitar pertamamu.",
     ],
+    employees: [],
     upgrades: [],
     sales: 0,
     visitors: 0,
@@ -149,6 +162,7 @@ export function initialState(): State {
 export function migrateState(state: State): State {
   return {
     ...state,
+    employees: state.employees ?? [],
     appearance: { ...defaultAppearance(), ...state.appearance },
   };
 }
@@ -184,6 +198,67 @@ function findItem(s: State, id: unknown) {
   if (!i) throw Error("Barang tidak ditemukan.");
   return i;
 }
+function checkCapacity(s: State) {
+  if (
+    s.inventory.length +
+      s.orders.filter((o) => o.status !== "Diterima").length >=
+    premises(s).warehouse
+  )
+    throw Error("Gudang penuh.");
+}
+function completeSale(s: State, i: Item, price: number, buyer: string) {
+  const p = catalog.find((p) => p.id === i.productId)!;
+  s.cash += price;
+  s.inventory = s.inventory.filter((x) => x.id !== i.id);
+  record(s, `Penjualan ${p.name} · ${buyer}`, price, "sale", pricing(i).total);
+  s.sales++;
+  s.xp += 50;
+  s.reputation = Math.min(100, s.reputation + 4);
+  s.tutorial = 5;
+  note(s, `Terjual! ${p.name} · ${money(price)}. +50 XP`);
+}
+function receive(s: State, o: Order) {
+  o.status = "Diterima";
+  const p = catalog.find((p) => p.id === o.productId)!;
+  s.inventory.push({
+    id: crypto.randomUUID(),
+    productId: o.productId,
+    cost: o.cost,
+    shipping: o.shipping,
+    repair: 0,
+    price: p.marketPrice,
+    location: "QC",
+    condition: "Belum diperiksa",
+    checked: false,
+    defective: o.defective,
+  });
+  s.tutorial = Math.max(s.tutorial, 2);
+  note(s, "Paket diterima. Periksa barang di meja QC.");
+}
+function inspect(s: State, i: Item) {
+  i.checked = true;
+  i.condition = i.defective ? "Minor Defect" : "Excellent";
+  i.location = "Gudang";
+  s.xp += 15;
+  s.tutorial = Math.max(s.tutorial, 3);
+  note(
+    s,
+    i.defective && i.used
+      ? "QC: barang bekas perlu diperbaiki."
+      : i.defective
+        ? "QC: cacat ringan. Perbaiki atau retur sebelum dipajang."
+        : "QC selesai. Kondisi Excellent!",
+  );
+}
+function offer(c: Customer, i: Item) {
+  c.productId = i.productId;
+  c.state = "Negotiate";
+  c.offer = Math.min(
+    c.budget,
+    Math.round((i.price * (c.type === "Pemburu diskon" ? 0.9 : 0.96)) / 1000) *
+      1000,
+  );
+}
 function deliverOrders(s: State) {
   s.orders.forEach((o) => {
     if (o.status === "Dikirim" && o.arrival <= s.minute) {
@@ -209,9 +284,26 @@ function endDay(s: State) {
     `Hari ${day + 1} selesai. Omzet ${money(revenue)}. Hari ${day + 2}, pukul 08.00 — buka toko saat siap!`,
   );
 }
+function startShift(s: State, e: Employee) {
+  const day = Math.floor(s.minute / 1440);
+  if (!s.open || !e.scheduled || e.paidDay === day) return;
+  const person = staff.find((p) => p.id === e.id)!;
+  if (s.cash < person.salary) {
+    e.scheduled = false;
+    note(
+      s,
+      `Kas kurang untuk gaji ${person.name}. Aktifkan kembali di menu Kembangkan toko.`,
+    );
+    return;
+  }
+  spend(s, person.salary);
+  e.paidDay = day;
+  record(s, `Gaji ${person.name} · ${person.role}`, -person.salary, "expense");
+}
 function openStore(s: State) {
   if (s.open) return;
   s.open = true;
+  for (const e of s.employees) startShift(s, e);
   s.nextCustomer = s.minute + 10;
   note(s, "Toko dibuka. Selamat menjalankan hari baru!");
 }
@@ -224,6 +316,24 @@ export function advance(s: State, minutes: number) {
     return;
   }
   deliverOrders(s);
+  if (onDuty(s, "receiving")) {
+    const order = s.orders.find((o) => o.status === "Tiba");
+    if (order) receive(s, order);
+  }
+  if (onDuty(s, "quality")) {
+    const item = s.inventory.find((i) => i.location === "QC" && !i.checked);
+    if (item) inspect(s, item);
+  }
+  for (const item of s.inventory) {
+    const listing = item.listing;
+    if (!listing || listing.bid || listing.due > s.minute) continue;
+    const p = catalog.find((p) => p.id === item.productId)!;
+    listing.bid = Math.min(
+      item.price,
+      Math.round((p.marketPrice * (0.9 + rng(s) * 0.16)) / 1000) * 1000,
+    );
+    note(s, `Tokopaedi · Tawaran ${money(listing.bid)} untuk ${p.name}.`);
+  }
   s.customers = s.customers.filter((c) => {
     if (s.minute - c.arrived > c.patience) {
       note(s, `${c.name} pergi. Waktu menunggu sudah habis.`);
@@ -235,21 +345,52 @@ export function advance(s: State, minutes: number) {
     const n = s.visitors++;
     const types = ["Pemula", "Pemburu diskon", "Musisi band"];
     const stock = s.inventory.filter((i) => i.location === "Display");
-    const productId = stock.length
-      ? stock[Math.floor(rng(s) * stock.length)].productId
-      : undefined;
+    const buyerIndex = (n - Math.floor((n + 1) / 3)) % types.length;
+    const selling = n % 3 === 1;
+    const used = selling ? catalog[Math.floor(rng(s) * catalog.length)] : null;
+    const productId =
+      used?.id ??
+      (stock.length
+        ? stock[Math.floor(rng(s) * stock.length)].productId
+        : undefined);
     s.customers.push({
       id: crypto.randomUUID(),
       name: ["Raka", "Nadia", "Dimas", "Alya", "Bagas", "Sinta"][n % 6],
-      type: types[n % 3],
-      budget: [4000000, 5500000, 9000000][n % 3],
+      type: used ? "Penjual barang bekas" : types[buyerIndex],
+      ...(used
+        ? {
+            seller: {
+              ask: Math.round((used.marketPrice * 0.82) / 1000) * 1000,
+              rounds: 0,
+            },
+          }
+        : {}),
+      budget: used ? 0 : [4000000, 5500000, 9000000][buyerIndex],
       state: "Browse",
       arrived: s.minute,
       patience: 95,
       productId,
     });
     s.nextCustomer = s.minute + 25 + rng(s) * 20;
-    note(s, "Pelanggan baru sedang melihat koleksimu.");
+    note(
+      s,
+      used
+        ? `Ada yang mau menjual ${used.name}. Yuk, nego!`
+        : "Pelanggan baru sedang melihat koleksimu.",
+    );
+  }
+  if (onDuty(s, "sales")) {
+    for (const c of s.customers) {
+      if (c.seller || c.state !== "Browse") continue;
+      const i =
+        s.inventory.find(
+          (i) => i.location === "Display" && i.productId === c.productId,
+        ) ?? s.inventory.find((i) => i.location === "Display");
+      if (i) {
+        offer(c, i);
+        c.patience += 30;
+      }
+    }
   }
 }
 export function applyCommand(previous: State, command: Command): State {
@@ -275,6 +416,16 @@ export function applyCommand(previous: State, command: Command): State {
         command.style,
       );
       s.appearance = { ...s.appearance, ...changes };
+      if (command.logo === null) delete s.appearance.logo;
+      else if (command.logo !== undefined) {
+        if (
+          typeof command.logo !== "string" ||
+          !command.logo.startsWith("data:image/webp;base64,") ||
+          command.logo.length > 400000
+        )
+          throw Error("Logo WebP tidak valid.");
+        s.appearance.logo = command.logo;
+      }
       note(s, `Tampilan ${s.appearance.name} diperbarui.`);
       break;
     }
@@ -308,12 +459,7 @@ export function applyCommand(previous: State, command: Command): State {
       const p = catalog.find((p) => p.id === command.productId);
       const supplier = suppliers.find((x) => x.id === command.supplierId);
       if (!p || !supplier) throw Error("Produk atau supplier tidak valid.");
-      if (
-        s.inventory.length +
-          s.orders.filter((o) => o.status !== "Diterima").length >=
-        BALANCE.warehouseCapacity
-      )
-        throw Error("Gudang penuh.");
+      checkCapacity(s);
       const cost = Math.round(p.purchasePrice * supplier.multiplier);
       spend(s, cost + supplier.shipping);
       s.orders.push({
@@ -335,22 +481,7 @@ export function applyCommand(previous: State, command: Command): State {
       const o = s.orders.find((o) => o.id === command.id);
       if (!o || o.status !== "Tiba")
         throw Error("Paket belum tiba atau sudah diterima.");
-      o.status = "Diterima";
-      const p = catalog.find((p) => p.id === o.productId)!;
-      s.inventory.push({
-        id: crypto.randomUUID(),
-        productId: o.productId,
-        cost: o.cost,
-        shipping: o.shipping,
-        repair: 0,
-        price: p.marketPrice,
-        location: "QC",
-        condition: "Belum diperiksa",
-        checked: false,
-        defective: o.defective,
-      });
-      s.tutorial = Math.max(s.tutorial, 2);
-      note(s, "Paket diterima. Periksa barang di meja QC.");
+      receive(s, o);
       break;
     }
     case "qc": {
@@ -363,17 +494,7 @@ export function applyCommand(previous: State, command: Command): State {
         !command.checks.every((x) => x === true)
       )
         throw Error("Selesaikan semua pemeriksaan.");
-      i.checked = true;
-      i.condition = i.defective ? "Minor Defect" : "Excellent";
-      i.location = "Gudang";
-      s.xp += 15;
-      s.tutorial = Math.max(s.tutorial, 3);
-      note(
-        s,
-        i.defective
-          ? "QC: cacat ringan. Perbaiki atau retur sebelum dipajang."
-          : "QC selesai. Kondisi Excellent!",
-      );
+      inspect(s, i);
       break;
     }
     case "repair": {
@@ -385,20 +506,106 @@ export function applyCommand(previous: State, command: Command): State {
       i.repair += cost;
       i.defective = false;
       i.condition = "Excellent";
-      record(s, "Perbaikan gitar", -cost, "expense");
+      record(s, "Perbaikan barang", -cost, "expense");
       break;
     }
     case "return": {
       const i = findItem(s, command.id);
-      if (!i.checked || !i.defective)
+      if (i.used || !i.checked || !i.defective)
         throw Error("Retur hanya untuk barang cacat yang sudah diperiksa.");
       s.cash += i.cost;
       s.inventory = s.inventory.filter((x) => x.id !== i.id);
       record(s, "Retur ke supplier", i.cost, "refund");
       break;
     }
+    case "bidUsed":
+    case "buyUsed": {
+      const c = s.customers.find((c) => c.id === command.id);
+      const seller = c?.seller;
+      const p = catalog.find((p) => p.id === c?.productId);
+      if (!c || !seller || !p) throw Error("Penjual sudah pergi.");
+      if (command.type === "bidUsed") {
+        const bid = Number(command.price);
+        if (seller.agreed || seller.rounds >= 3)
+          throw Error("Negosiasi selesai.");
+        if (
+          !Number.isSafeInteger(bid) ||
+          bid < 1000 ||
+          bid > seller.ask ||
+          bid <= (seller.bid ?? 0)
+        )
+          throw Error("Naikkan tawaran tanpa melebihi harga penjual.");
+        seller.bid = bid;
+        seller.rounds++;
+        const floor = Math.round((p.marketPrice * 0.62) / 1000) * 1000;
+        if (bid >= Math.max(floor, seller.ask - 0.08 * p.marketPrice)) {
+          seller.ask = bid;
+          seller.agreed = true;
+        } else {
+          seller.ask = Math.max(
+            floor,
+            Math.round((seller.ask + bid) / 2000) * 1000,
+          );
+        }
+        break;
+      }
+      if (!seller.rounds || command.price !== seller.ask)
+        throw Error("Negosiasikan dan konfirmasi harga dulu.");
+      checkCapacity(s);
+      spend(s, seller.ask);
+      s.inventory.push({
+        id: crypto.randomUUID(),
+        productId: p.id,
+        cost: seller.ask,
+        shipping: 0,
+        repair: 0,
+        price: p.marketPrice,
+        location: "QC",
+        checked: false,
+        condition: "Belum diperiksa",
+        defective: rng(s) < 0.2,
+        used: true,
+      });
+      record(
+        s,
+        `Barang bekas · ${p.name} dari ${c.name}`,
+        -seller.ask,
+        "purchase",
+      );
+      s.customers = s.customers.filter((x) => x.id !== c.id);
+      note(s, `${p.name} dibeli dari ${c.name}. Periksa di meja QC.`);
+      break;
+    }
+    case "listOnline":
+    case "unlist":
+    case "sellOnline":
+    case "declineOnline": {
+      const i = findItem(s, command.id);
+      if (command.type === "listOnline") {
+        if (!i.checked || i.defective || i.listing)
+          throw Error("Pilih stok siap jual.");
+        i.location = "Online";
+        i.listing = { due: s.minute + 15 };
+        note(s, "Iklan aktif di Tokopaedi.");
+      } else {
+        if (!i.listing) throw Error("Iklan tidak aktif.");
+        if (command.type === "unlist") {
+          delete i.listing;
+          i.location = "Gudang";
+        } else {
+          const bid = i.listing.bid;
+          if (!bid || command.price !== bid)
+            throw Error("Tawaran sudah berubah.");
+          if (command.type === "sellOnline")
+            completeSale(s, i, bid, "Tokopaedi");
+          else i.listing = { due: s.minute + 15 };
+        }
+      }
+      break;
+    }
     case "price": {
       const i = findItem(s, command.id);
+      if (i.listing) throw Error("Tarik iklan untuk mengubah harga.");
       const price = Number(command.price);
       if (!Number.isSafeInteger(price) || price < 1000 || price > 1000000000)
         throw Error("Harga harus antara Rp1.000–Rp1 miliar.");
@@ -407,6 +614,7 @@ export function applyCommand(previous: State, command: Command): State {
     }
     case "display": {
       const i = findItem(s, command.id);
+      if (i.listing) throw Error("Tarik iklan terlebih dahulu.");
       if (!i.checked || i.defective)
         throw Error("Selesaikan QC dan perbaikan terlebih dahulu.");
       if (i.location === "Display") {
@@ -415,7 +623,7 @@ export function applyCommand(previous: State, command: Command): State {
       }
       if (
         s.inventory.filter((x) => x.location === "Display").length >=
-        BALANCE.displayCapacity + (s.upgrades.includes("rack") ? 6 : 0)
+        premises(s).display
       )
         throw Error("Rak penuh. Tambah rak di menu upgrade.");
       i.location = "Display";
@@ -425,7 +633,7 @@ export function applyCommand(previous: State, command: Command): State {
     }
     case "offer": {
       const c = s.customers.find((c) => c.id === command.id);
-      if (!c) throw Error("Pelanggan telah pergi.");
+      if (!c || c.seller) throw Error("Pelanggan telah pergi.");
       const i =
         s.inventory.find(
           (i) => i.location === "Display" && i.productId === c.productId,
@@ -434,14 +642,7 @@ export function applyCommand(previous: State, command: Command): State {
         note(s, `${c.name}: Belum ada barang di display, Kak.`);
         break;
       }
-      c.productId = i.productId;
-      c.state = "Negotiate";
-      c.offer = Math.min(
-        c.budget,
-        Math.round(
-          (i.price * (c.type === "Pemburu diskon" ? 0.9 : 0.96)) / 1000,
-        ) * 1000,
-      );
+      offer(c, i);
       break;
     }
     case "sale": {
@@ -464,20 +665,7 @@ export function applyCommand(previous: State, command: Command): State {
       const succeeds =
         price <= c.budget && price <= p.marketPrice * 1.3 && rng(s) < interest;
       if (succeeds) {
-        s.cash += price;
-        s.inventory = s.inventory.filter((x) => x.id !== i.id);
-        record(
-          s,
-          `Penjualan ${p.name} · ${c.name}`,
-          price,
-          "sale",
-          pricing(i).total,
-        );
-        s.sales++;
-        s.xp += 50;
-        s.reputation = Math.min(100, s.reputation + 4);
-        s.tutorial = 5;
-        note(s, `Terjual! ${p.name} · ${money(price)}. +50 XP`);
+        completeSale(s, i, price, c.name);
       } else {
         note(s, `${c.name}: Saya pikir-pikir dulu ya, Kak. Penjualan batal.`);
       }
@@ -488,7 +676,51 @@ export function applyCommand(previous: State, command: Command): State {
       s.customers = s.customers.filter((c) => c.id !== command.id);
       note(s, "Tawaran ditolak dengan sopan.");
       break;
+    case "hire":
+    case "schedule": {
+      if (level(s) < hiringLevel)
+        throw Error("Rekrutmen dibuka pada level 10.");
+      const person = staff.find((p) => p.id === command.id);
+      if (!person) throw Error("Karyawan tidak ditemukan.");
+      let employee = s.employees.find((e) => e.id === person.id);
+      if (command.type === "hire") {
+        if (employee) throw Error("Karyawan sudah direkrut.");
+        employee = { id: person.id, scheduled: true };
+        s.employees.push(employee);
+      } else {
+        if (!employee || typeof command.active !== "boolean")
+          throw Error("Jadwal tidak valid.");
+        employee.scheduled = command.active;
+      }
+      if (
+        employee.scheduled &&
+        employee.paidDay !== Math.floor(s.minute / 1440) &&
+        s.cash < person.salary
+      )
+        throw Error("Kas tidak cukup untuk membayar gaji.");
+      startShift(s, employee);
+      note(
+        s,
+        employee.scheduled
+          ? `${person.name} siap bertugas sebagai ${person.role}.`
+          : `${person.name} diliburkan.`,
+      );
+      break;
+    }
     case "upgrade": {
+      const next = expansions[premises(s).stages];
+      if (next && next.id === command.id) {
+        if (level(s) < next.level)
+          throw Error(`Perlu level ${next.level} untuk ekspansi.`);
+        spend(s, next.price);
+        s.upgrades.push(next.id);
+        record(s, next.name, -next.price, "expense");
+        note(
+          s,
+          `Luas toko sekarang ${premises(s).area} m². Display +6, gudang +10.`,
+        );
+        break;
+      }
       if (command.id !== "rack" || s.upgrades.includes("rack"))
         throw Error("Upgrade tidak tersedia.");
       if (level(s) < 2) throw Error("Upgrade membutuhkan level 2.");

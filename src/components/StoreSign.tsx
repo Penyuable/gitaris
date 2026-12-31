@@ -41,13 +41,32 @@ const signs: Record<
   },
 };
 
-function createArtwork(kind: SignKind, name: string): HTMLCanvasElement {
+function createArtwork(
+  kind: SignKind,
+  name: string,
+  logo?: HTMLImageElement,
+): HTMLCanvasElement {
   const spec = signs[kind];
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = Math.round((canvas.width * spec.size[1]) / spec.size[0]);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D tidak tersedia untuk tulisan toko.");
+  const slot = logo ? canvas.height * 0.88 : 0;
+  if (logo) {
+    const side = slot * 0.9;
+    const scale = side / Math.max(logo.width, logo.height);
+    const w = logo.width * scale,
+      h = logo.height * scale;
+    ctx.drawImage(
+      logo,
+      canvas.width * 0.04 + (side - w) / 2,
+      (canvas.height - h) / 2,
+      w,
+      h,
+    );
+  }
+  const brandFont = 'system-ui, "Helvetica Neue", Arial, sans-serif';
   ctx.fillStyle = spec.color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -64,21 +83,21 @@ function createArtwork(kind: SignKind, name: string): HTMLCanvasElement {
     let pixels = canvas.height * size;
     ctx.font = `${weight} ${pixels}px ${font}`;
     const measured = ctx.measureText(text).width;
-    if (measured > canvas.width * 0.9)
-      pixels *= (canvas.width * 0.9) / measured;
+    if (measured > canvas.width * 0.9 - slot)
+      pixels *= (canvas.width * 0.9 - slot) / measured;
     ctx.font = `${weight} ${pixels}px ${font}`;
-    ctx.fillText(text, canvas.width / 2, canvas.height * y);
+    ctx.fillText(text, (canvas.width + slot) / 2, canvas.height * y);
   };
   if (kind === "wall") {
-    line(name.toUpperCase(), 0.35, 0.62, "Georgia");
+    line(name.toUpperCase(), 0.35, 0.62, brandFont, "800");
     line("GUITARS & GOOD COMPANY", 0.87, 0.16);
   } else if (kind === "counter") {
-    line(name, 0.38, 0.73, "Georgia");
+    line(name, 0.38, 0.73, brandFont, "800");
     line("find your sound.", 0.86, 0.15);
   } else if (kind === "poster") {
     line("MAKE", 0.19, 0.24, "Arial", "700");
     line("SOME", 0.48, 0.24, "Arial", "700");
-    line("noise.", 0.79, 0.31, "Georgia", "italic");
+    line("noise.", 0.79, 0.31, brandFont, "800");
   } else {
     line("GOOD VIBES", 0.4, 0.27, "Arial", "600");
     line("ONLY", 0.77, 0.17);
@@ -89,9 +108,11 @@ function createArtwork(kind: SignKind, name: string): HTMLCanvasElement {
 export default function StoreSign({
   kind,
   name = "Senar Music Store",
+  logo,
 }: {
   kind: SignKind;
   name?: string;
+  logo?: string;
 }) {
   const gl = useThree((s) => s.gl);
   const texture = useMemo(() => {
@@ -100,6 +121,20 @@ export default function StoreSign({
     map.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     return map;
   }, [kind, name, gl]);
+  useEffect(() => {
+    if (!logo) return;
+    const image = new Image();
+    image.onload = () => {
+      texture.image = createArtwork(kind, name, image);
+      texture.needsUpdate = true;
+    };
+    image.src = logo;
+    return () => {
+      image.onload = null;
+      texture.image = createArtwork(kind, name);
+      texture.needsUpdate = true;
+    };
+  }, [texture, logo, kind, name]);
   useEffect(() => () => texture.dispose(), [texture]);
   const spec = signs[kind];
   return (

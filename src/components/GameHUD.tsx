@@ -98,6 +98,7 @@ export default function GameHUD() {
   const time = `${String(Math.floor((game.minute % 1440) / 60)).padStart(2, "0")}:${String(Math.floor(game.minute % 60)).padStart(2, "0")}`;
   const objective = missions[Math.min(game.tutorial, missions.length - 1)];
   const badges: Record<string, number> = {
+    market: game.inventory.filter((i) => i.listing?.bid).length,
     orders: game.orders.filter((o) => o.status === "Tiba").length,
     qc: game.inventory.filter((i) => !i.checked).length,
     customers: game.customers.length,
@@ -111,7 +112,11 @@ export default function GameHUD() {
       <div className="hud-top-left">
         <div className="hud-store game-glass">
           <div className="hud-emblem">
-            <Guitar size={26} />
+            {appearance.logo ? (
+              <img src={appearance.logo} alt="Logo toko" />
+            ) : (
+              <Guitar size={26} />
+            )}
           </div>
           <div className="hud-store-name">
             <span>TOKO MILIKMU</span>

@@ -16,14 +16,20 @@ import {
   candidates,
   onDuty,
   premises,
+  floorSize,
+  tier,
   displayLayout,
-  pedalCabinet,
 } from "@/game/business";
 import { catalog } from "@/game/catalog";
 import { createLabelProjector } from "./scene-label";
 import TouchControls, { type Stick } from "./TouchControls";
 import { useMobile } from "./useMobile";
-import { groundMotion, stationAt, stationNames } from "@/game/mobile";
+import {
+  expansionBlocked,
+  groundMotion,
+  stationAt,
+  stationNames,
+} from "@/game/mobile";
 import {
   FloorOcclusion,
   SoftShadow,
@@ -187,7 +193,9 @@ function Person({
   const project = useMemo(createLabelProjector, []);
   const compact = useMobile();
   const panel = useGame((s) => s.panel);
-  const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
+  const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
+  const { extra, front } = floorSize(stages);
+  const racks = useGame((s) => (s.game ? tier(s.game, "rack") : 0));
   const hasBench = useGame((s) =>
     Boolean(s.game?.appearance?.placedDecorations.includes("bench")),
   );
@@ -258,15 +266,15 @@ function Person({
         const nz = THREE.MathUtils.clamp(
           pos.current.z + (dz / length) * speed,
           -3.2,
-          3.7,
+          3.7 + front,
         );
         const blocked = (x: number, z: number) =>
           (x < -2.4 && z > 0.8 && z < 2.5) ||
           (x > 3.1 && x < 5.55 && z < -1.9) ||
-          (x > 5.55 && (z < -2.3 || z > 2.4)) ||
-          (x > 3.3 && x < 5.55 && z > 1.6) ||
+          expansionBlocked(x, z, racks) ||
+          (x > 3.3 && x < 5.55 && z > 1.6 && z < 3.92) ||
           (x > -0.6 && x < 1.5 && z > -0.9 && z < 0.7) ||
-          (hasBench && x > -4.7 && x < -1.8 && z > 2.9) ||
+          (hasBench && x > -4.7 && x < -1.8 && z > 2.9 && z < 4.14) ||
           (hasPlants && x > -1.95 && x < -1.05 && z < -2.6) ||
           (hasSpeakers &&
             z > -3.2 &&
@@ -400,6 +408,50 @@ function Plant({ position }: { position: [number, number, number] }) {
     </group>
   );
 }
+function PedalCase({
+  units,
+  palette,
+  scale = 1,
+}: {
+  units: ReturnType<typeof displayLayout>["cabinet"];
+  palette: (typeof storeStyles)[number];
+  scale?: number;
+}) {
+  return (
+    <group scale={[1, scale, 1]}>
+      <Box p={[0, 0.52, -0.22]} s={[2.15, 1, 0.61]} c={palette.trim} />
+      <Box p={[0, 0.075, 0]} s={[2.15, 0.11, 1.05]} c={palette.wood} />
+      {[-1.04, 1.04].map((x) => (
+        <Box key={x} p={[x, 0.55, 0]} s={[0.07, 0.93, 1.05]} c={palette.wood} />
+      ))}
+      <Box p={[0, 0.56, 0.285]} s={[2.05, 0.045, 0.48]} c={palette.top} />
+      {units.map((unit, i) => (
+        <Instrument
+          key={unit.id}
+          product={unit.product}
+          position={[
+            ((i % 3) - 1) * 0.65,
+            0.79 - Math.floor(i / 3) * 0.45,
+            0.345,
+          ]}
+          rotation={[-0.55, 0, 0]}
+          scale={0.45}
+        />
+      ))}
+      <mesh position={[0, 0.56, 0.525]}>
+        <planeGeometry args={[2.02, 0.88]} />
+        <meshStandardMaterial
+          transparent
+          opacity={0.13}
+          depthWrite={false}
+          color="#bce6df"
+          roughness={0.09}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function Room({
   labels,
   setNear,
@@ -439,11 +491,19 @@ function Room({
   const columns = Math.max(3, Math.ceil(Math.sqrt(table.length * 1.5)));
   const rows = Math.max(2, Math.ceil(table.length / columns));
   const pedalScale = Math.min(0.61, 2.1 / columns, 1.25 / rows);
-  const hasRack = game.upgrades.includes("rack");
+  const { front } = floorSize(stages);
+  const racks = tier(game, "rack");
+  const cabinets = tier(game, "cabinet");
+  const warehouse = tier(game, "storage");
+  const workbench = tier(game, "qc");
+  const shipping = tier(game, "shipping");
+  const cashier = tier(game, "cashier");
+  const tableLevel = tier(game, "table");
   return (
     <group>
       <FloorOcclusion
         extra={extra}
+        front={front}
         projected={!dynamic}
         layout={[
           ...appearance.placedDecorations,
@@ -452,20 +512,20 @@ function Room({
         ].join("|")}
       />
       <Box
-        p={[extra / 2, -0.22, 0]}
-        s={[11.6 + extra, 0.42, 9.3]}
+        p={[extra / 2, -0.22, front / 2]}
+        s={[11.6 + extra, 0.42, 9.3 + front]}
         c={palette.floor[0]}
         r={0.12}
       />
       <Box
-        p={[extra / 2, -0.42, 0]}
-        s={[11.8 + extra, 0.15, 9.5]}
+        p={[extra / 2, -0.42, front / 2]}
+        s={[11.8 + extra, 0.15, 9.5 + front]}
         c="#e5dcca"
       />
       <Planks
         count={22 + extra * 2}
-        origin={[-5.25, 0.005, 0]}
-        size={[0.48, 0.035, 8.8]}
+        origin={[-5.25, 0.005, front / 2]}
+        size={[0.48, 0.035, 8.8 + front]}
         spacing={0.5}
         colors={palette.floor}
       />
@@ -474,14 +534,26 @@ function Room({
         s={[11.4 + extra, 3.2, 0.16]}
         c={palette.walls}
       />
-      <Box p={[-5.6, 1.6, 0]} s={[0.16, 3.2, 8.9]} c={palette.walls} />
-      <Box p={[5.6 + extra, 0.38, 0]} s={[0.16, 0.76, 8.9]} c={palette.walls} />
+      <Box
+        p={[-5.6, 1.6, front / 2]}
+        s={[0.16, 3.2, 8.9 + front]}
+        c={palette.walls}
+      />
+      <Box
+        p={[5.6 + extra, 0.38, front / 2]}
+        s={[0.16, 0.76, 8.9 + front]}
+        c={palette.walls}
+      />
       <Box
         p={[extra / 2, 0.13, -4.25]}
         s={[11.2 + extra, 0.2, 0.12]}
         c={palette.trim}
       />
-      <Box p={[-5.45, 0.13, 0]} s={[0.12, 0.2, 8.7]} c={palette.trim} />
+      <Box
+        p={[-5.45, 0.13, front / 2]}
+        s={[0.12, 0.2, 8.7 + front]}
+        c={palette.trim}
+      />
       <Box p={[-1.5, 1.75, -4.26]} s={[6.9, 2.2, 0.13]} c={appearance.color} />
       <Planks
         count={27}
@@ -567,46 +639,54 @@ function Room({
           scale={pedalScale}
         />
       ))}
-      {game.upgrades.includes(pedalCabinet.id) ? (
+      {cabinets > 0 ? (
         <group position={[0.5, 0, -0.1]}>
-          <Box p={[0, 0.52, -0.22]} s={[2.15, 1, 0.61]} c={palette.trim} />
-          <Box p={[0, 0.075, 0]} s={[2.15, 0.11, 1.05]} c={palette.wood} />
-          {[-1.04, 1.04].map((x) => (
-            <Box
-              key={x}
-              p={[x, 0.55, 0]}
-              s={[0.07, 0.93, 1.05]}
-              c={palette.wood}
-            />
-          ))}
-          <Box p={[0, 0.56, 0.285]} s={[2.05, 0.045, 0.48]} c={palette.top} />
-          {cabinet.map((unit, i) => (
-            <Instrument
-              key={unit.id}
-              product={unit.product}
-              position={[
-                ((i % 3) - 1) * 0.65,
-                0.79 - Math.floor(i / 3) * 0.45,
-                0.345,
-              ]}
-              rotation={[-0.55, 0, 0]}
-              scale={0.45}
-            />
-          ))}
-          <mesh position={[0, 0.56, 0.525]}>
-            <planeGeometry args={[2.02, 0.88]} />
-            <meshStandardMaterial
-              transparent
-              opacity={0.13}
-              depthWrite={false}
-              color="#bce6df"
-              roughness={0.09}
-            />
-          </mesh>
+          <PedalCase units={cabinet.slice(0, 6)} palette={palette} />
         </group>
       ) : (
         <Box p={[0.5, 0.52, -0.1]} s={[2.15, 1, 1.05]} c={palette.wood} />
       )}
+      {Array.from({ length: tableLevel }, (_, i) => (
+        <Box
+          key={i}
+          p={[0.5, 1.135, -0.27 + i * 0.36]}
+          s={[2.24, 0.009, 0.018]}
+          c={palette.trim}
+        />
+      ))}
+      {Array.from({ length: cashier }, (_, i) => (
+        <Box
+          key={i}
+          p={[-3.74 + i * 0.22, 1.36, 1.42]}
+          s={[0.15, 0.22, 0.13]}
+          c={["#293b39", "#cb9c53", "#354454"][i]}
+          r={0.018}
+        />
+      ))}
+      {Array.from({ length: warehouse }, (_, i) => (
+        <group key={i} position={[4.29, 1.31 + i * 0.49, -4.02]}>
+          <Box p={[0, 0, 0]} s={[1.76, 0.46, 0.46]} c={palette.wood} />
+          <Box p={[0, 0, 0.24]} s={[1.59, 0.35, 0.026]} c={palette.doors} />
+          <Box p={[0, 0.03, 0.27]} s={[0.25, 0.04, 0.04]} c={palette.trim} />
+        </group>
+      ))}
+      {Array.from({ length: workbench }, (_, i) => (
+        <Box
+          key={i}
+          p={[3.78 + i * 0.34, 1.23, -3.26]}
+          s={[0.31, 0.23, 0.22]}
+          c={["#385954", "#bf8351", "#495b76"][i]}
+          r={0.025}
+        />
+      ))}
+      {Array.from({ length: shipping }, (_, i) => (
+        <Box
+          key={i}
+          p={[4.3 + (i % 2) * 0.7, 0.5 + Math.floor(i / 2) * 0.57, 3.15]}
+          s={[0.63, 0.54, 0.57]}
+          c={palette.wood}
+        />
+      ))}
       <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c={palette.wood} />
       <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c={palette.top} />
       <Instrument
@@ -698,37 +778,87 @@ function Room({
           />
         ))}
       {Array.from({ length: stages }, (_, stage) => {
-        const x = 7 + stage * 3;
+        const wide = stage === 2 || stage === 3;
+        const center = stage === 4 ? 13 : 7 + stage * 3;
+        const line = 5.8 + (stage - 2) * 3;
         return (
-          <group key={stage} position={[x, 0, 0]}>
-            <Box
-              p={[0, 1.65, -4.2]}
-              s={[2.8, 2.45, 0.15]}
-              c={appearance.color}
-            />
-            <Box p={[0, 0.04, 0]} s={[2.6, 0.025, 3.5]} c={palette.trim} />
-            {[-3.45, 3.05].map((z, row) => (
-              <group key={z} position={[0, 0, z]}>
-                <Box p={[0, 0.37, 0]} s={[2.8, 0.74, 0.86]} c={palette.wood} />
-                <Box p={[0, 0.76, 0]} s={[2.9, 0.08, 0.93]} c={palette.top} />
-                {[-0.9, 0, 0.9].map((offset, i) => {
-                  const index = stage * 6 + row * 3 + i;
-                  const unit = guitars[8 + (hasRack ? 6 : 0) + index];
-                  return (
-                    <Instrument
-                      key={i}
-                      product={
-                        unit?.product ??
-                        catalog[[0, 1, 30, 3, 2, 31][index % 6]]
-                      }
-                      position={[offset, 1.19, 0]}
-                      scale={0.71}
-                      rotation={[0, -0.15, 0]}
+          <group key={stage}>
+            {!wide && (
+              <>
+                <Box
+                  p={[center, 1.65, -4.2]}
+                  s={[2.8, 2.45, 0.15]}
+                  c={appearance.color}
+                />
+                <Box
+                  p={[center, 0.04, 0]}
+                  s={[2.6, 0.025, 3.5]}
+                  c={palette.trim}
+                />
+              </>
+            )}
+            {wide && (
+              <>
+                <Box
+                  p={[2.3, 0.035, line - 1.1]}
+                  s={[14.8, 0.02, 0.84]}
+                  c={stage === 2 ? palette.trim : appearance.color}
+                />
+                <Box
+                  p={[-5.45, 1.8, line]}
+                  s={[0.09, 2.12, 2.7]}
+                  c={appearance.color}
+                />
+                <Plant position={[10.45, 0, line]} />
+              </>
+            )}
+            {[0, 1].map((row) => {
+              const x = wide ? (row ? 7.25 : -3.15) : center;
+              const z = wide ? line : row ? 3.05 : -3.45;
+              const glass = stage < 2 && !row && cabinets > stage + 1;
+              return (
+                <group key={row} position={[x, 0, z]}>
+                  {glass ? (
+                    <PedalCase
+                      units={cabinet.slice(6 * (stage + 1), 6 * (stage + 2))}
+                      palette={palette}
+                      scale={0.72}
                     />
-                  );
-                })}
-              </group>
-            ))}
+                  ) : (
+                    <Box
+                      p={[0, 0.37, 0]}
+                      s={[2.8, 0.74, 0.86]}
+                      c={palette.wood}
+                    />
+                  )}
+                  <Box
+                    p={[0, 0.76, 0]}
+                    s={[2.9, 0.08, glass ? 1.1 : 0.93]}
+                    c={palette.top}
+                  />
+                  {[-0.9, 0, 0.9].map((offset, i) => {
+                    const index = stage * 6 + row * 3 + i;
+                    const unit = guitars[8 + racks * 6 + index];
+                    return unit ? (
+                      <Instrument
+                        key={i}
+                        product={unit.product}
+                        position={[offset, 1.15, 0]}
+                        scale={0.71}
+                        rotation={[0, 0.18, 0]}
+                      />
+                    ) : (
+                      <Box
+                        key={i}
+                        p={[offset, 0.83, 0]}
+                        s={[0.48, 0.06, 0.36]}
+                        c={palette.trim}
+                      />
+                    );
+                  })}
+                </group>
+              );
+            })}
           </group>
         );
       })}
@@ -748,34 +878,42 @@ function Room({
           labelId={c.id}
           route={visitorRoutes[c.aisle ?? i]}
           index={i}
-          color={["#7f9d94", "#ad7d65", "#8891a4"][c.aisle ?? i]}
+          color={["#7f9d94", "#ad7d65", "#8891a4"][(c.aisle ?? i) % 3]}
         />
       ))}
-      {hasRack && (
-        <>
-          <Box p={[2.42, 0.35, 3.4]} s={[2.55, 0.6, 0.5]} c={palette.wood} />
-          {guitars.slice(8, 14).map((item, i) => (
+      {Array.from({ length: racks }, (_, n) => (
+        <group key={n} position={[2.42, 0, n === 0 ? 3.4 : 5.8 + (n - 1) * 3]}>
+          <Box p={[0, 0.35, 0]} s={[2.55, 0.6, 0.5]} c={palette.wood} />
+          <Box p={[0, 0.68, 0]} s={[2.62, 0.06, 0.54]} c={palette.trim} />
+          {guitars.slice(8 + n * 6, 14 + n * 6).map((item, i) => (
             <Instrument
               key={item.id}
-              position={[1.37 + i * 0.42, 0.89, 3.4]}
+              position={[-1.05 + i * 0.42, 0.95, 0]}
               scale={0.5}
               product={item.product}
             />
           ))}
-        </>
-      )}
+        </group>
+      ))}
     </group>
   );
 }
-function Framing({ mobile, extra }: { mobile: boolean; extra: number }) {
+function Framing({
+  mobile,
+  extra,
+  front,
+}: {
+  mobile: boolean;
+  extra: number;
+  front: number;
+}) {
   const { camera, size } = useThree();
   useEffect(() => {
     const ratio = size.width / size.height;
-    camera.zoom = mobile
-      ? (Math.min(ratio > 1.35 ? 0.78 : 1, ratio * 1.05) * 14) / (14 + extra)
-      : 1;
+    const base = mobile ? Math.min(ratio > 1.35 ? 0.78 : 1, ratio * 1.05) : 1;
+    camera.zoom = (base * 14) / (14 + extra + front * 0.78);
     camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height, mobile, extra]);
+  }, [camera, size.width, size.height, mobile, extra, front]);
   return null;
 }
 export default function StoreScene() {
@@ -790,7 +928,8 @@ export default function StoreScene() {
       else labels.delete(id);
     };
   }
-  const extra = useGame((s) => (s.game ? premises(s.game).extra : 0));
+  const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
+  const { extra, front } = floorSize(stages);
   const bloom = useGame((s) => s.bloom);
   const quality = useGame((s) => s.quality);
   const [step, setStep] = useState(0);
@@ -803,7 +942,7 @@ export default function StoreScene() {
         shadows={profile.dynamic}
         frameloop={panel ? "demand" : "always"}
         dpr={profile.dpr}
-        camera={{ position: [13, 12, 17], fov: 36 }}
+        camera={{ position: [13 + extra / 2, 12, 17 + front / 2], fov: 36 }}
         gl={{ antialias: true, alpha: false }}
       >
         {mobile && !panel && step < 2 && (
@@ -813,27 +952,28 @@ export default function StoreScene() {
         )}
         <StudioReflections />
         {bloom && <Bloom compact={mobile} />}
-        <Framing mobile={mobile} extra={extra} />
+        <Framing mobile={mobile} extra={extra} front={front} />
         <color attach="background" args={["#e9e6dc"]} />
         <fog attach="fog" args={["#e9e6dc", 35, 65]} />
         <ambientLight intensity={profile.lamps ? 0.52 : 0.72} />
         <hemisphereLight args={["#fff1d5", "#a0a58d", 1.42]} />
         <directionalLight
-          position={[-4, 12, 7]}
+          position={[-8, 24, 14]}
           intensity={2.65}
           castShadow={profile.dynamic}
           shadow-mapSize={[profile.mapSize, profile.mapSize]}
           shadow-normalBias={0.025}
-          shadow-camera-far={34}
+          shadow-camera-far={55}
           shadow-camera-left={-12}
-          shadow-camera-right={12}
+          shadow-camera-right={12 + extra}
           shadow-camera-top={12}
-          shadow-camera-bottom={-12}
+          shadow-camera-bottom={-12 - front}
           shadow-bias={-0.001}
         />
         <Suspense fallback={null}>
           <FloorReflection
             extra={extra}
+            front={front}
             compact={mobile}
             light={!profile.lamps}
           />
@@ -844,10 +984,10 @@ export default function StoreScene() {
             dynamic={profile.dynamic}
             lamps={profile.lamps}
           />
-          <group position={[extra / 2, 0, 0]}>
+          <group position={[extra / 2, 0, front / 2]}>
             <SoftShadow
               width={23 + extra}
-              depth={18}
+              depth={18 + front * 2}
               y={-0.52}
               opacity={0.35}
             />
@@ -856,8 +996,8 @@ export default function StoreScene() {
         <OrbitControls
           makeDefault
           enabled={panel === null}
-          target={[extra / 2, 0.8, 0]}
-          minDistance={12}
+          target={[extra / 2, 0.8, front / 2]}
+          minDistance={stages ? 7 : 12}
           maxDistance={27 + extra}
           minPolarAngle={0.48}
           maxPolarAngle={1.25}

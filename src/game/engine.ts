@@ -1,8 +1,10 @@
 import {
   baseCapacity,
   displayLayout,
-  pedalCabinet,
-  pedalTableSlots,
+  facilities,
+  facilityKeys,
+  tier,
+  equipment,
   expansions,
   candidates,
   activeFinance,
@@ -355,7 +357,8 @@ export function advance(s: State, minutes: number) {
     }
     return true;
   });
-  if (s.open && s.minute >= s.nextCustomer && s.customers.length < 3) {
+  const seats = 3 + premises(s).stages;
+  if (s.open && s.minute >= s.nextCustomer && s.customers.length < seats) {
     const n = s.visitors++;
     const types = ["Pemula", "Pemburu diskon", "Musisi band"];
     const stock = s.inventory.filter((i) => i.location === "Display");
@@ -368,7 +371,7 @@ export function advance(s: State, minutes: number) {
         ? stock[Math.floor(rng(s) * stock.length)].productId
         : undefined);
     s.customers.push({
-      aisle: [0, 1, 2].find(
+      aisle: Array.from({ length: seats }, (_, i) => (n + i) % seats).find(
         (n) => !s.customers.some((c, i) => (c.aisle ?? i) === n),
       ),
       id: crypto.randomUUID(),
@@ -385,10 +388,10 @@ export function advance(s: State, minutes: number) {
       budget: used ? 0 : [4000000, 5500000, 9000000][buyerIndex],
       state: "Browse",
       arrived: s.minute,
-      patience: 95,
+      patience: equipment(s).patience,
       productId,
     });
-    s.nextCustomer = s.minute + 25 + rng(s) * 20;
+    s.nextCustomer = s.minute + ((25 + rng(s) * 20) * 3) / seats;
     note(
       s,
       used
@@ -482,6 +485,7 @@ export function applyCommand(previous: State, command: Command): State {
         supplier.multiplier,
         activeFinance(s),
       );
+      const minutes = supplier.minutes - equipment(s).faster;
       spend(s, cost + supplier.shipping);
       s.orders.push({
         id: crypto.randomUUID(),
@@ -490,13 +494,13 @@ export function applyCommand(previous: State, command: Command): State {
         saving: Math.round(p.purchasePrice * supplier.multiplier) - cost,
         cost,
         shipping: supplier.shipping,
-        arrival: s.minute + supplier.minutes,
+        arrival: s.minute + minutes,
         status: "Dikirim",
         defective: rng(s) < supplier.defect,
       });
       record(s, `Pembelian ${p.name}`, -cost - supplier.shipping, "purchase");
       s.tutorial = Math.max(s.tutorial, 1);
-      note(s, `${p.name} dipesan. Pengiriman ${supplier.minutes} menit game.`);
+      note(s, `${p.name} dipesan. Pengiriman ${minutes} menit game.`);
       break;
     }
     case "receive": {
@@ -523,7 +527,7 @@ export function applyCommand(previous: State, command: Command): State {
       const i = findItem(s, command.id);
       if (!i.checked || !i.defective)
         throw Error("Barang tidak membutuhkan perbaikan.");
-      const cost = 150000;
+      const cost = equipment(s).repair;
       spend(s, cost);
       i.repair += cost;
       i.defective = false;
@@ -648,18 +652,18 @@ export function applyCommand(previous: State, command: Command): State {
       const layout = displayLayout(s);
       const product = catalog.find((p) => p.id === i.productId)!;
       if (product.category === "Efek") {
-        const owned = s.upgrades.includes(pedalCabinet.id);
+        const capacity = equipment(s);
+        const owned = capacity.cabinet > 0;
         const target =
           command.fixture ??
-          (owned && layout.table.length >= pedalTableSlots
+          (owned && layout.table.length >= capacity.table
             ? "cabinet"
             : "table");
         if (target !== "cabinet" && target !== "table")
           throw Error("Tempat pajang tidak tersedia.");
         if (target === "cabinet" && !owned)
           throw Error("Beli lemari pedal di menu Upgrade.");
-        const limit =
-          target === "cabinet" ? pedalCabinet.slots : pedalTableSlots;
+        const limit = capacity[target];
         if (layout[target].filter((x) => x.id !== i.id).length >= limit)
           throw Error(
             target === "cabinet"
@@ -800,26 +804,22 @@ export function applyCommand(previous: State, command: Command): State {
         );
         break;
       }
-      if (
-        command.id === pedalCabinet.id &&
-        !s.upgrades.includes(pedalCabinet.id)
-      ) {
-        spend(s, pedalCabinet.price);
-        s.upgrades.push(pedalCabinet.id);
-        record(s, pedalCabinet.name, -pedalCabinet.price, "expense");
-        note(
-          s,
-          "Lemari terpasang. Pilih pedal di Inventori untuk mengisi lemari.",
-        );
-        break;
-      }
-      if (command.id !== "rack" || s.upgrades.includes("rack"))
-        throw Error("Upgrade tidak tersedia.");
-      if (level(s) < 2) throw Error("Upgrade membutuhkan level 2.");
-      spend(s, 1500000);
-      s.upgrades.push("rack");
-      record(s, "Rak gitar tambahan", -1500000, "expense");
-      note(s, "Rak baru terpasang! Kapasitas display +6.");
+      const key = facilityKeys.find(
+        (k) => facilities[k].tiers[tier(s, k)]?.id === command.id,
+      );
+      if (!key) throw Error("Upgrade tidak tersedia.");
+      const facility = facilities[key];
+      const current = tier(s, key);
+      const nextTier = facility.tiers[current];
+      if (level(s) < nextTier.level)
+        throw Error("Perlu level " + nextTier.level + " untuk upgrade.");
+      if (premises(s).stages < nextTier.stage)
+        throw Error("Perluas toko terlebih dahulu.");
+      spend(s, nextTier.price);
+      s.upgrades.push(nextTier.id);
+      const name = facility.name + " · Tingkat " + (current + 1);
+      record(s, name, -nextTier.price, "expense");
+      note(s, name + " terpasang. " + facility.benefit + ".");
       break;
     }
     default:

@@ -61,7 +61,35 @@ export const routes = {
     [1.9, -1.14],
   ],
 } as const satisfies Record<string, Route>;
-export const visitorRoutes = [routes.wall, routes.pedals, routes.guitars];
+function wingRoute(x: number): Route {
+  return [
+    [x, -1.8, 1.5, back],
+    [x + 0.7, -0.4],
+    [x + 0.4, 1.9, 2, 0],
+    [x - 0.65, 1.5],
+    [x - 0.6, -1],
+  ];
+}
+function frontRoute(z: number): Route {
+  return [
+    [0, z],
+    [-3, z, 2, 0],
+    [0, z],
+    [2.45, z, 1, 0],
+    [7.2, z, 2, 0],
+    [2, z],
+  ];
+}
+export const visitorRoutes = [
+  routes.wall,
+  routes.pedals,
+  routes.guitars,
+  wingRoute(7),
+  wingRoute(10),
+  frontRoute(4.55),
+  frontRoute(7.55),
+  wingRoute(13),
+];
 
 export function startWalk(route: Route) {
   return {

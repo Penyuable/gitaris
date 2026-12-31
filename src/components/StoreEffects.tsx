@@ -38,33 +38,37 @@ export function StudioReflections() {
 // finish leaves the wood grain and the floor occlusion visible underneath.
 export function FloorReflection({
   extra,
+  front,
   compact,
   light,
 }: {
   extra: number;
+  front: number;
   compact: boolean;
   light: boolean;
 }) {
   const mirror = useMemo(() => {
     const resolution = light ? 128 : compact ? 256 : 512;
-    const surface = new Reflector(new T.PlaneGeometry(11 + extra, 8.8), {
-      textureWidth: resolution,
-      textureHeight: resolution,
-      multisample: 0,
-      clipBias: 0.001,
-      shader: {
-        uniforms: {
-          color: { value: null },
-          textureMatrix: { value: null },
-          tDiffuse: { value: null },
-        },
-        vertexShader: `uniform mat4 textureMatrix;
+    const surface = new Reflector(
+      new T.PlaneGeometry(11 + extra, 8.8 + front),
+      {
+        textureWidth: resolution,
+        textureHeight: resolution,
+        multisample: 0,
+        clipBias: 0.001,
+        shader: {
+          uniforms: {
+            color: { value: null },
+            textureMatrix: { value: null },
+            tDiffuse: { value: null },
+          },
+          vertexShader: `uniform mat4 textureMatrix;
  varying vec4 projected;
  void main(){
  projected=textureMatrix*vec4(position,1.);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`,
-        fragmentShader: `uniform sampler2D tDiffuse;
+          fragmentShader: `uniform sampler2D tDiffuse;
  varying vec4 projected;
  void main(){
  vec2 uv=projected.xy/projected.w;
@@ -76,8 +80,9 @@ export function FloorReflection({
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,
+        },
       },
-    });
+    );
     surface.getRenderTarget().texture.type = T.UnsignedByteType;
     const mat = surface.material as T.ShaderMaterial;
     mat.transparent = true;
@@ -92,7 +97,7 @@ export function FloorReflection({
       draw.apply(this, args);
     };
     return surface;
-  }, [extra, compact, light]);
+  }, [extra, front, compact, light]);
   useLayoutEffect(
     () => () => {
       mirror.geometry.dispose();
@@ -104,7 +109,7 @@ export function FloorReflection({
     <primitive
       object={mirror}
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[extra / 2, 0.025, 0]}
+      position={[extra / 2, 0.025, front / 2]}
     />
   );
 }

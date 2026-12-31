@@ -81,21 +81,158 @@ export type Employee = {
 };
 export const hiringLevel = 10;
 export const expansions = [
-  { id: "wing", name: "Perluasan showroom", level: 10, price: 12000000 },
-  { id: "gallery", name: "Galeri tambahan", level: 12, price: 18000000 },
+  {
+    id: "wing",
+    name: "Perluasan showroom",
+    level: 10,
+    price: 12000000,
+    extra: 3,
+    front: 0,
+  },
+  {
+    id: "gallery",
+    name: "Galeri tambahan",
+    level: 12,
+    price: 18000000,
+    extra: 6,
+    front: 0,
+  },
+  {
+    id: "studio",
+    name: "Ruang demo",
+    level: 15,
+    price: 24000000,
+    extra: 6,
+    front: 3,
+  },
+  {
+    id: "hall",
+    name: "Aula instrumen",
+    level: 18,
+    price: 32000000,
+    extra: 6,
+    front: 6,
+  },
+  {
+    id: "flagship",
+    name: "Showroom utama",
+    level: 22,
+    price: 42000000,
+    extra: 9,
+    front: 6,
+  },
 ] as const;
+export const pedalCabinet = {
+  id: "pedalCabinet",
+  name: "Lemari pedal",
+  price: 950000,
+  slots: 6,
+} as const;
+export const pedalTableSlots = 6;
+
+type Tier = { id: string; level: number; price: number; stage: number };
+function tiers(id: string, values: [number, number, number?][]): Tier[] {
+  return values.map(([level, price, stage = 0], i) => ({
+    id: i === 0 ? id : id + (i + 1),
+    level,
+    price,
+    stage,
+  }));
+}
+export const facilities = {
+  rack: {
+    name: "Rak gitar",
+    benefit: "+6 slot pajang",
+    tiers: tiers("rack", [
+      [2, 1500000],
+      [15, 3000000, 3],
+      [18, 4800000, 4],
+    ]),
+  },
+  cabinet: {
+    name: pedalCabinet.name,
+    benefit: "+6 slot lemari kaca",
+    tiers: tiers(pedalCabinet.id, [
+      [1, pedalCabinet.price],
+      [10, 1650000, 1],
+      [12, 2400000, 2],
+    ]),
+  },
+  table: {
+    name: "Meja pedal",
+    benefit: "+3 slot di atas meja",
+    tiers: tiers("table", [
+      [3, 650000],
+      [7, 1250000],
+    ]),
+  },
+  storage: {
+    name: "Gudang",
+    benefit: "+10 unit kapasitas stok",
+    tiers: tiers("storage", [
+      [3, 1800000],
+      [8, 3500000],
+      [14, 5500000],
+    ]),
+  },
+  qc: {
+    name: "Bengkel QC",
+    benefit: "Biaya perbaikan turun Rp25.000 per unit",
+    tiers: tiers("workshop", [
+      [4, 850000],
+      [8, 1450000],
+      [13, 2150000],
+    ]),
+  },
+  shipping: {
+    name: "Pengiriman",
+    benefit: "Pesanan baru tiba 5 menit lebih cepat",
+    tiers: tiers("shipping", [
+      [4, 1200000],
+      [9, 2400000],
+      [15, 3800000],
+    ]),
+  },
+  cashier: {
+    name: "Kasir",
+    benefit: "Pelanggan baru mau menunggu 15 menit lebih lama",
+    tiers: tiers("cashier", [
+      [2, 750000],
+      [6, 1500000],
+      [11, 2750000],
+    ]),
+  },
+};
+export type Facility = keyof typeof facilities;
+export const facilityKeys = Object.keys(facilities) as Facility[];
+export function tier(s: State, key: Facility) {
+  return facilities[key].tiers.filter((t) => s.upgrades.includes(t.id)).length;
+}
+export function equipment(s: State) {
+  return {
+    table: pedalTableSlots + 3 * tier(s, "table"),
+    cabinet: pedalCabinet.slots * tier(s, "cabinet"),
+    repair: 150000 - 25000 * tier(s, "qc"),
+    faster: 5 * tier(s, "shipping"),
+    patience: 95 + 15 * tier(s, "cashier"),
+  };
+}
+export function floorSize(stages: number) {
+  const plan = expansions[stages - 1];
+  const extra = plan?.extra ?? 0,
+    front = plan?.front ?? 0;
+  return { extra, front, area: Math.round((11 + extra) * (8.8 + front)) };
+}
 export function premises(s: State) {
   const stages = expansions.filter((x) => s.upgrades.includes(x.id)).length;
-  const extra = stages * 3;
+  const { extra, area } = floorSize(stages);
   return {
     stages,
     extra,
-    area: Math.round((11 + extra) * 8.8),
-    warehouse: baseCapacity.warehouseCapacity + stages * 10,
-    display:
-      baseCapacity.displayCapacity +
-      (s.upgrades.includes("rack") ? 6 : 0) +
-      stages * 6,
+    area,
+    warehouse:
+      baseCapacity.warehouseCapacity + stages * 10 + tier(s, "storage") * 10,
+    display: baseCapacity.displayCapacity + tier(s, "rack") * 6 + stages * 6,
   };
 }
 export function onDuty(s: State, id: Employee["id"]) {
@@ -107,14 +244,6 @@ export function onDuty(s: State, id: Employee["id"]) {
     )
   );
 }
-
-export const pedalCabinet = {
-  id: "pedalCabinet",
-  name: "Lemari pedal",
-  price: 950000,
-  slots: 6,
-} as const;
-export const pedalTableSlots = 6;
 
 // Old saves did not record a fixture. Displayed effects default to the table.
 export function displayLayout(s: State) {

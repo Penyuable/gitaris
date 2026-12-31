@@ -11,9 +11,10 @@ export function floorLightmap(
   extra: number,
   blockers: Blocker[],
   projected: boolean,
+  front = 0,
 ) {
   const width = 11 + extra,
-    depth = 8.8;
+    depth = 8.8 + front;
   const w = Math.round(width * 24),
     h = Math.round(depth * 24);
   const pixels = new Uint8Array(w * h * 4);
@@ -31,14 +32,14 @@ export function floorLightmap(
     );
     const firstY = Math.max(
       0,
-      Math.floor(((depth / 2 - b.front - reach) * h) / depth),
+      Math.floor(((4.4 + front - b.front - reach) * h) / depth),
     );
     const lastY = Math.min(
       h,
-      Math.ceil(((depth / 2 - b.back + reach - dz) * h) / depth),
+      Math.ceil(((4.4 + front - b.back + reach - dz) * h) / depth),
     );
     for (let row = firstY; row < lastY; row++) {
-      const z = depth / 2 - ((row + 0.5) * depth) / h;
+      const z = 4.4 + front - ((row + 0.5) * depth) / h;
       for (let col = firstX; col < lastX; col++) {
         const x = ((col + 0.5) * width) / w - 5.5;
         const u = Math.max(b.left - x, 0, x - b.right);

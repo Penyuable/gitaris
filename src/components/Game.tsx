@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Pause,
   Play,
-  Users,
   Box,
   Truck,
   X,
@@ -24,21 +23,18 @@ import {
   activeFinance,
   discountRate,
   stockCost,
-  displayLayout,
+  equipment,
   pedalCabinet,
-  pedalTableSlots,
-  expansions,
-  hiringLevel,
-  premises,
 } from "@/game/business";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
-import { money, level, pricing, type Item, type Customer } from "@/game/engine";
+import { money, pricing, type Item, type Customer } from "@/game/engine";
 import DeviceLink from "./DeviceLink";
 import { useMobile } from "./useMobile";
 import GameHUD, { gameShortcuts, MobileMenu } from "./GameHUD";
 import GameDialog from "./GameDialog";
 import CustomizePanel from "./CustomizePanel";
+import UpgradePanel from "./UpgradePanel";
 import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
 import { pedalType } from "@/game/instruments";
@@ -353,9 +349,10 @@ function Panels({ panel }: { panel: Panel }) {
                 </b>
               )}
               <Truck size={15} /> Pengiriman{" "}
-              {suppliers.find((s) => s.id === supplier)!.minutes} menit game ·
-              Ongkir {money(suppliers.find((s) => s.id === supplier)!.shipping)}{" "}
-              ·{" "}
+              {suppliers.find((s) => s.id === supplier)!.minutes -
+                equipment(game).faster}{" "}
+              menit game · Ongkir{" "}
+              {money(suppliers.find((s) => s.id === supplier)!.shipping)} ·{" "}
               {supplier === "resmi"
                 ? "Kualitas tepercaya"
                 : "Harga hemat, risiko cacat lebih tinggi"}
@@ -848,130 +845,7 @@ function Panels({ panel }: { panel: Panel }) {
       </>
     );
   }
-  if (panel === "upgrades") {
-    const space = premises(game);
-    const layout = displayLayout(game);
-    const hasCabinet = game.upgrades.includes(pedalCabinet.id);
-    return (
-      <>
-        <div className="summary-strip">
-          <b>
-            Level {level(game)} · {space.area} m²
-          </b>
-          <span>
-            Rak {layout.guitars.length + layout.accessories.length}/
-            {space.display} · Gudang{" "}
-            {game.inventory.length +
-              game.orders.filter((o) => o.status !== "Diterima").length}
-            /{space.warehouse}
-          </span>
-          <strong>{money(game.cash)}</strong>
-        </div>
-        <div className="upgrade-card">
-          <Users size={28} />
-          <div>
-            <h3>Tim toko · {game.employees.length} karyawan</h3>
-            <p>Gaji terjadwal {money(payroll(game))}/hari</p>
-            <small>
-              Rekrut mulai level {hiringLevel} · Keuangan dan operasional
-            </small>
-          </div>
-          <button className="primary" onClick={() => setPanel("team")}>
-            Kelola tim
-          </button>
-        </div>
-        <div className="upgrade-card">
-          <Package size={32} />
-          <div>
-            <h3>Rak gitar tambahan</h3>
-            <p>Tambah 6 slot display dan rak baru di dalam toko.</p>
-            <small>Level 2 · {money(1500000)}</small>
-          </div>
-          <button
-            className="primary"
-            disabled={busy || level(game) < 2 || game.upgrades.includes("rack")}
-            onClick={() => void send({ type: "upgrade", id: "rack" })}
-          >
-            {game.upgrades.includes("rack")
-              ? "Terpasang"
-              : level(game) < 2
-                ? "Level 2"
-                : "Pasang rak"}
-          </button>
-        </div>
-
-        <div className="upgrade-card">
-          <Box size={32} />
-          <div>
-            <h3>{pedalCabinet.name}</h3>
-            <p>
-              Tambah {pedalCabinet.slots} slot di lemari kaca bawah meja. Pilih
-              meja atau lemari di Inventori.
-            </p>
-            <small>
-              Meja {layout.table.length}/{pedalTableSlots} ·{" "}
-              {hasCabinet
-                ? "Lemari " + layout.cabinet.length + "/" + pedalCabinet.slots
-                : money(pedalCabinet.price)}
-            </small>
-          </div>
-          <button
-            className="primary"
-            disabled={busy || hasCabinet || game.cash < pedalCabinet.price}
-            onClick={() => void send({ type: "upgrade", id: pedalCabinet.id })}
-          >
-            {hasCabinet
-              ? "Terpasang"
-              : game.cash < pedalCabinet.price
-                ? "Kas tidak cukup"
-                : "Beli lemari"}
-          </button>
-        </div>
-        {expansions.map((x, index) => {
-          const owned = game.upgrades.includes(x.id);
-          const locked = level(game) < x.level;
-          return (
-            <div className="upgrade-card" key={x.id}>
-              <Box size={30} />
-              <div>
-                <h3>
-                  {x.name} · {Math.round((14 + index * 3) * 8.8)} m²
-                </h3>
-                <p>
-                  Lebar bangunan +3 m · 6 slot display baru · Kapasitas stok +10
-                  unit
-                </p>
-                <small>
-                  Level {x.level} · {money(x.price)}
-                </small>
-              </div>
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  owned ||
-                  locked ||
-                  index !== space.stages ||
-                  game.cash < x.price
-                }
-                onClick={() => void send({ type: "upgrade", id: x.id })}
-              >
-                {owned
-                  ? "Terpasang"
-                  : locked
-                    ? "Level " + x.level
-                    : index !== space.stages
-                      ? "Perluas dulu"
-                      : game.cash < x.price
-                        ? "Kas kurang"
-                        : "Perluas toko"}
-              </button>
-            </div>
-          );
-        })}
-      </>
-    );
-  }
+  if (panel === "upgrades") return <UpgradePanel />;
   if (panel === "help")
     return (
       <>
@@ -1377,7 +1251,7 @@ function InventoryRow({
                       disabled={busy}
                       onClick={() => void send({ type: "repair", id: item.id })}
                     >
-                      Perbaiki · Rp150.000
+                      Perbaiki · {game && money(equipment(game).repair)}
                     </button>
                     {!item.used && (
                       <button

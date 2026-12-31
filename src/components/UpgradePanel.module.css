@@ -1,0 +1,80 @@
+.upgrades {
+  color: #2d4537;
+  font-size: 14px;
+}
+.balance,
+.building header,
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.balance {
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 16px;
+}
+.building {
+  padding: 18px;
+  background: #254638;
+  color: #f6f5e8;
+  border-radius: 14px;
+}
+.building h3 {
+  font-size: 25px;
+  margin: 9px 0;
+  color: inherit;
+}
+.steps {
+  gap: 5px;
+  margin: 10px 0 17px;
+}
+.steps span {
+  height: 5px;
+  border-radius: 6px;
+  background: #527463;
+  flex: 1;
+}
+.steps [data-built="true"] {
+  background: #edd082;
+}
+.upgrades .building p {
+  font-size: 13px;
+  color: #e2ebd9;
+  margin: 7px 0 12px;
+  line-height: 1.55;
+}
+.building button:global(.primary) {
+  width: 100%;
+  background: #f2d589;
+  color: #223728;
+  min-height: 44px;
+  white-space: normal;
+}
+.building button:disabled {
+  opacity: 0.8;
+}
+.building summary {
+  cursor: pointer;
+  padding: 14px 0 0;
+  font-size: 13px;
+}
+.upgrades :global(.upgrade-card) {
+  padding: 15px;
+  gap: 12px;
+  margin: 12px 0;
+  color: #35513f;
+}
+.upgrades :global(.upgrade-card) h3 {
+  font-size: 15px;
+}
+.upgrades :global(.upgrade-card) p,
+.upgrades :global(.upgrade-card) small {
+  color: #526752;
+  font-size: 13px;
+  margin: 3px 0;
+  line-height: 1.45;
+}
+.upgrades :global(.upgrade-card) button {
+  min-height: 44px;
+}

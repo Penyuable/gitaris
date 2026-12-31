@@ -9,10 +9,12 @@ import {
 
 export function FloorOcclusion({
   extra,
+  front,
   projected,
   layout,
 }: {
   extra: number;
+  front: number;
   projected: boolean;
   layout: string;
 }) {
@@ -42,7 +44,7 @@ export function FloorOcclusion({
       node.children.forEach(visit);
     }
     visit(room);
-    const { pixels, w, h } = floorLightmap(extra, blockers, projected);
+    const { pixels, w, h } = floorLightmap(extra, blockers, projected, front);
     const map = new T.DataTexture(pixels, w, h);
     map.colorSpace = T.SRGBColorSpace;
     map.magFilter = map.minFilter = T.LinearFilter;
@@ -50,14 +52,14 @@ export function FloorOcclusion({
     plane.material.map = map;
     plane.material.needsUpdate = true;
     return () => map.dispose();
-  }, [extra, projected, layout]);
+  }, [extra, front, projected, layout]);
   return (
     <mesh
       ref={mesh}
-      position={[extra / 2, 0.027, 0]}
+      position={[extra / 2, 0.027, front / 2]}
       rotation={[-Math.PI / 2, 0, 0]}
     >
-      <planeGeometry args={[11 + extra, 8.8]} />
+      <planeGeometry args={[11 + extra, 8.8 + front]} />
       <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
     </mesh>
   );

@@ -18,6 +18,12 @@ Development output is stored in `.next-dev/` and production output in `.next/` t
 
 No database setup is required for local play: the server saves authoritative state atomically in `.data/`, with a unique save cookie per browser. Do not delete this directory or clear the cookie if you want to keep your save. Every successful action is autosaved; the save button reloads the committed state. There is no offline progress.
 
+## Continue on another device
+
+Keep the game server running. On the browser that has your shop, choose **Pause → Buat kode**. On the second device, open the same server using its LAN IP on your trusted Wi-Fi network, then enter the code under **Pause → Hubungkan**. Use HTTPS outside the local network. Each code grants access to the shop, works once and expires after five minutes. A replacement code or a server restart invalidates the previous code. Invitations require a single server process.
+
+Play on one device at a time. Leave the other device paused. Resuming reloads the shared shop. On the second device, **Kembali ke toko awal perangkat ini** switches back to its own save. Keep cookies enabled and use the same browser and host each time.
+
 ## PostgreSQL
 
 Copy `.env.example` to `.env`, set `DATABASE_URL` to your own PostgreSQL instance, then run:
@@ -55,6 +61,7 @@ npm test
 npm run typecheck
 npm run build
 npm run test:store
+node scripts/device-smoke.mjs
 ```
 
 ## Scope and limits

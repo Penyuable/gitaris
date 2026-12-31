@@ -17,6 +17,8 @@ export type Panel =
 interface Store {
   game: State | null;
   panel: Panel;
+  linked: boolean;
+  invite: string;
   busy: boolean;
   error: string;
   mode: string;
@@ -29,29 +31,52 @@ interface Store {
   clearError: () => void;
 }
 let queue = Promise.resolve();
-export const useGame = create<Store>((set) => ({
+let loading: Promise<void> | undefined;
+let pending = 0;
+
+export const useGame = create<Store>((set, get) => ({
   game: null,
   panel: null,
+  linked: false,
+  invite: "",
   busy: false,
   error: "",
   mode: "Lokal",
   paused: false,
   quality: "Sedang",
   setQuality: (quality) => set({ quality }),
-  setPanel: (panel) =>
-    set({ panel, paused: panel === "pause" || panel === "dayEnd" }),
+  setPanel: (panel) => {
+    const resume = get().panel === "pause" && panel === null;
+    set({ panel, invite: "", paused: panel === "pause" || panel === "dayEnd" });
+    if (resume) void get().load();
+  },
   clearError: () => set({ error: "" }),
-  load: async () => {
-    try {
-      const r = await fetch("/api/game");
-      const d = await r.json();
-      if (!r.ok) throw Error(d.error);
-      set({ game: d.state, mode: d.mode, error: "" });
-    } catch (e) {
-      set({ error: String(e) });
-    }
+  load: () => {
+    // Strict Mode may request the first save twice before the cookie is set.
+    if (loading) return loading;
+    const read = async () => {
+      try {
+        const r = await fetch("/api/game", {
+          cache: "no-store",
+          headers: get().game ? { "X-Existing-Save": "1" } : {},
+        });
+        const d = await r.json();
+        if (!r.ok) throw Error(d.error);
+        set({ game: d.state, mode: d.mode, linked: !!d.linked, error: "" });
+      } catch (e) {
+        set({ error: e instanceof Error ? e.message : "Koneksi gagal." });
+      }
+    };
+    queue = queue.then(read, read);
+    loading = queue.finally(() => {
+      loading = undefined;
+    });
+    return loading;
   },
   send: async (command) => {
+    const tick = command.type === "tick";
+    if (tick && (pending || loading || !get().game?.open)) return;
+    pending++;
     const task = async () => {
       if (command.type !== "tick") set({ busy: true, error: "" });
       try {
@@ -62,11 +87,25 @@ export const useGame = create<Store>((set) => ({
         });
         const d = await r.json();
         if (!r.ok) throw Error(d.error);
-        set({ game: d.state });
+        if (command.type === "createInvite") {
+          if (get().panel === "pause") set({ invite: d.code });
+        } else if (
+          command.type === "linkDevice" ||
+          command.type === "restoreHome"
+        ) {
+          set({
+            game: d.state,
+            linked: d.linked,
+            invite: "",
+            panel: null,
+            paused: false,
+          });
+        } else set({ game: d.state });
       } catch (e) {
         set({ error: e instanceof Error ? e.message : "Koneksi gagal." });
       } finally {
-        set({ busy: false });
+        pending--;
+        if (!tick) set({ busy: false });
       }
     };
     queue = queue.then(task, task);

@@ -3,6 +3,30 @@ import assert from "node:assert/strict";
 const base = process.env.TEST_URL || "http://localhost:3000";
 const initial = await fetch(`${base}/api/game`);
 assert.equal(initial.status, 200);
+const sessionCookie = initial.headers.get("set-cookie");
+if (
+  new URL(base).protocol === "http:" &&
+  new URL(base).hostname.startsWith("192.168.")
+) {
+  assert.doesNotMatch(
+    sessionCookie,
+    /;\s*Secure/i,
+    "HTTP LAN clients cannot store Secure cookies",
+  );
+}
+assert.match(sessionCookie, /HttpOnly/i);
+assert.match(sessionCookie, /SameSite=Strict/i);
+const lost = await fetch(`${base}/api/game`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Origin: new URL(base).origin },
+  body: JSON.stringify({ type: "openStore" }),
+});
+assert.equal(lost.status, 401);
+assert.equal(lost.headers.get("set-cookie"), null);
+const reloadWithoutCookie = await fetch(`${base}/api/game`, {
+  headers: { "X-Existing-Save": "1" },
+});
+assert.equal(reloadWithoutCookie.status, 401);
 const cookie = initial.headers.get("set-cookie")?.split(";")[0];
 assert.ok(cookie);
 const headers = {

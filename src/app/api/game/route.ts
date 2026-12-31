@@ -1,5 +1,12 @@
 import { convertLogo } from "@/server/logo";
 import { maxLogoBytes } from "@/game/customization";
+import {
+  issueInvite,
+  redeemInvite,
+  missingSession,
+  secureSaveCookie,
+  validSaveId,
+} from "@/server/save-session";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -57,26 +64,41 @@ const schema = z
     style: z.enum(["cozy", "modern", "industrial"]).optional(),
   })
   .strict();
-async function session() {
-  const jar = await cookies();
-  let id = jar.get("senar-save")?.value;
-  if (!id || !/^[a-f0-9-]{36}$/.test(id)) {
-    id = crypto.randomUUID();
-    jar.set("senar-save", id, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 31536000,
-      path: "/",
-    });
-  }
-  return id;
+const pairing = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("createInvite") }).strict(),
+  z
+    .object({ type: z.literal("linkDevice"), code: z.string().min(1).max(32) })
+    .strict(),
+  z.object({ type: z.literal("restoreHome") }).strict(),
+]);
+function cookieOptions(req: Request) {
+  return {
+    httpOnly: true,
+    sameSite: "strict" as const,
+    secure: secureSaveCookie(req),
+    maxAge: 31536000,
+    path: "/",
+  };
 }
-export async function GET() {
+function noSession() {
+  return NextResponse.json(
+    { error: missingSession },
+    { status: 401, headers: { "Cache-Control": "no-store" } },
+  );
+}
+export async function GET(req: Request) {
   try {
+    const jar = await cookies();
+    let id = validSaveId(jar.get("senar-save")?.value);
+    if (!id) {
+      if (req.headers.get("x-existing-save") === "1") return noSession();
+      id = crypto.randomUUID();
+      jar.set("senar-save", id, cookieOptions(req));
+    }
     return NextResponse.json(
       {
-        state: await gameRequest(await session()),
+        state: await gameRequest(id),
+        linked: !!validSaveId(jar.get("senar-home")?.value),
         mode: process.env.DATABASE_URL ? "PostgreSQL" : "Lokal",
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -95,14 +117,54 @@ export async function POST(req: Request) {
         { error: "Origin tidak diizinkan." },
         { status: 403 },
       );
-    const command = schema.parse(await req.json());
+    const jar = await cookies();
+    const id = validSaveId(jar.get("senar-save")?.value);
+    if (!id) return noSession();
+    const body = await req.json();
+    const action = pairing.safeParse(body);
+    if (action.success) {
+      if (
+        !req.headers.has("origin") ||
+        req.headers.get("content-type")?.split(";")[0] !== "application/json"
+      )
+        return NextResponse.json(
+          { error: "Permintaan perangkat tidak valid." },
+          { status: 403 },
+        );
+      const home = validSaveId(jar.get("senar-home")?.value);
+      const data = action.data;
+      const options = cookieOptions(req);
+      const headers = { "Cache-Control": "no-store" };
+      if (data.type === "restoreHome") {
+        if (!home) throw Error("Tidak ada toko sebelumnya.");
+        const state = await gameRequest(home);
+        jar.set("senar-save", home, options);
+        jar.set("senar-home", "", { ...options, maxAge: 0 });
+        return NextResponse.json({ state, linked: false }, { headers });
+      }
+      if (home)
+        throw Error(
+          "Kembali ke toko awal sebelum menghubungkan perangkat lain.",
+        );
+      if (data.type === "createInvite") {
+        return NextResponse.json({ code: issueInvite(id) }, { headers });
+      }
+      const owner = redeemInvite(data.code, id);
+      const state = await gameRequest(owner);
+      jar.set("senar-home", id, options);
+      jar.set("senar-save", owner, options);
+      return NextResponse.json({ state, linked: true }, { headers });
+    }
+    const command = schema.parse(body);
+    if (command.type === "new" && validSaveId(jar.get("senar-home")?.value))
+      throw Error("Mulai ulang dari perangkat pertama.");
     if (command.logo !== undefined) {
       if (command.type !== "customize")
         throw Error("Logo hanya dapat diubah lewat Desain toko.");
       if (command.logo !== null) command.logo = await convertLogo(command.logo);
     }
     return NextResponse.json({
-      state: await gameRequest(await session(), command),
+      state: await gameRequest(id, command),
     });
   } catch (e) {
     return NextResponse.json(

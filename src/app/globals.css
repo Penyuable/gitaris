@@ -2963,3 +2963,38 @@ body {
   transform: rotate(17deg);
   filter: drop-shadow(3px 4px 3px #33200f30);
 }
+.device-link {
+  background: #f0f4eb;
+  border: 1px solid #dae5d1;
+  border-radius: 12px;
+  margin: 14px 0;
+  padding: 16px;
+  color: #455b3b;
+}
+.device-link p,
+.device-link small {
+  display: block;
+  margin: 9px 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.device-link form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.device-link input,
+.device-link output {
+  font: 600 16px monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.device-link input {
+  flex: 1;
+  min-width: 155px;
+  padding: 10px;
+}
+.device-link output {
+  user-select: all;
+}

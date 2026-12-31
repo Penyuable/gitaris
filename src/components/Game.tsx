@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Pause,
   Play,
-  Save,
   Users,
   Box,
   Truck,
@@ -29,6 +28,7 @@ import {
 import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
 import { money, level, pricing, type Item, type Customer } from "@/game/engine";
+import DeviceLink from "./DeviceLink";
 import GameHUD, { gameShortcuts } from "./GameHUD";
 import GameDialog from "./GameDialog";
 import CustomizePanel from "./CustomizePanel";
@@ -139,10 +139,19 @@ export default function Game() {
     useGame();
   useEffect(() => {
     void load();
+    const refresh = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [load]);
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!useGame.getState().paused && useGame.getState().game)
+      if (
+        !document.hidden &&
+        !useGame.getState().paused &&
+        useGame.getState().game
+      )
         void send({ type: "tick" });
     }, 1000);
     return () => clearInterval(timer);
@@ -221,7 +230,8 @@ export default function Game() {
 }
 
 function Panels({ panel }: { panel: Panel }) {
-  const { game, send, setPanel, busy, quality, setQuality, load } = useGame();
+  const linked = useGame((s) => s.linked);
+  const { game, send, setPanel, busy, quality, setQuality } = useGame();
   const [selling, setSelling] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Semua");
@@ -948,8 +958,9 @@ function Panels({ panel }: { panel: Panel }) {
         <div className="pause-banner">
           <Pause size={30} />
           <h3>Tokomu menunggu.</h3>
-          <p>Waktu game berhenti selama menu ini terbuka.</p>
+          <p>Permainan dijeda di perangkat ini.</p>
         </div>
+        <DeviceLink />
         <label className="setting-row">
           Kualitas grafis
           <select
@@ -969,39 +980,35 @@ function Panels({ panel }: { panel: Panel }) {
           <button className="primary" onClick={() => setPanel(null)}>
             <Play size={16} /> Lanjut bermain
           </button>
-          <button
-            className="outline-button"
-            onClick={async () => {
-              await load();
-              setPanel(null);
-            }}
-          >
-            <Save size={16} /> Simpan & lanjut
-          </button>
+          <small className="muted">Progres tersimpan otomatis.</small>
         </div>
-        <hr />
-        <button className="danger-button" onClick={() => setReset(!reset)}>
-          <RotateCcw size={15} /> Mulai permainan baru
-        </button>
-        {reset && (
-          <div className="reset-confirm">
-            <p>
-              Hapus progres toko ini dan mulai kembali dengan Rp25.000.000?
-              Tindakan ini tidak dapat dibatalkan.
-            </p>
-            <button
-              className="danger-button"
-              onClick={async () => {
-                await send({ type: "new" });
-                setPanel(null);
-              }}
-            >
-              Ya, mulai dari awal
+        {!linked && (
+          <>
+            <hr />
+            <button className="danger-button" onClick={() => setReset(!reset)}>
+              <RotateCcw size={15} /> Mulai permainan baru
             </button>
-            <button className="text-button" onClick={() => setReset(false)}>
-              Batal
-            </button>
-          </div>
+            {reset && (
+              <div className="reset-confirm">
+                <p>
+                  Hapus progres toko ini dan mulai kembali dengan Rp25.000.000?
+                  Tindakan ini tidak dapat dibatalkan.
+                </p>
+                <button
+                  className="danger-button"
+                  onClick={async () => {
+                    await send({ type: "new" });
+                    setPanel(null);
+                  }}
+                >
+                  Ya, mulai dari awal
+                </button>
+                <button className="text-button" onClick={() => setReset(false)}>
+                  Batal
+                </button>
+              </div>
+            )}
+          </>
         )}
       </>
     );

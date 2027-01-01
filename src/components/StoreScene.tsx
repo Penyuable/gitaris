@@ -34,11 +34,16 @@ import {
 } from "@/game/mobile";
 import {
   FloorOcclusion,
+  WallOcclusion,
   SoftShadow,
   AdaptiveResolution,
   ShadowBudget,
 } from "./StoreLighting";
-import { Bloom, StudioReflections, FloorReflection } from "./StoreEffects";
+import {
+  StorePostEffects,
+  StudioReflections,
+  FloorReflection,
+} from "./StoreEffects";
 import { graphicsProfile } from "@/game/store-lighting";
 import { skyWeights, type SkyWeights } from "@/game/night";
 import NightSky from "./NightSky";
@@ -556,7 +561,8 @@ function Room({
   stick,
   dynamic,
   lamps,
-}: OverlayProps & { dynamic: boolean; lamps: boolean }) {
+  aoDensity,
+}: OverlayProps & { dynamic: boolean; lamps: boolean; aoDensity: number }) {
   const project = useMemo(createLabelProjector, []);
   const compact = useMobile();
   useFrame(({ camera, size }) => {
@@ -604,12 +610,14 @@ function Room({
         extra={extra}
         front={front}
         projected={!dynamic}
+        density={aoDensity}
         layout={[
           ...appearance.placedDecorations,
           ...game.upgrades,
-          Math.min(guitars.length, 4),
+          ...guitars.map((item) => item.id),
         ].join("|")}
       />
+      <WallOcclusion extra={extra} front={front} />
       <Box
         p={[extra / 2, -0.22, front / 2]}
         s={[11.6 + extra, 0.42, 9.3 + front]}
@@ -1319,8 +1327,13 @@ export default function StoreScene() {
         {profile.dynamic && (
           <ShadowBudget layout={lightingLayout} mapSize={profile.mapSize} />
         )}
-        {bloom && profile.bloom && (
-          <Bloom resolution={profile.bloomSize} fps={profile.bloomFPS} />
+        {((bloom && profile.bloom) || profile.detail) && (
+          <StorePostEffects
+            resolution={profile.bloomSize}
+            fps={profile.bloomFPS}
+            bloom={bloom && profile.bloom}
+            detail={profile.detail}
+          />
         )}
         <Framing mobile={mobile} extra={extra} front={front} />
         <SkyBackdrop look={look} />
@@ -1381,6 +1394,7 @@ export default function StoreScene() {
             stick={stick}
             dynamic={profile.dynamic}
             lamps={profile.lamps}
+            aoDensity={profile.aoDensity}
           />
           <group position={[extra / 2, 0, front / 2]}>
             <SoftShadow

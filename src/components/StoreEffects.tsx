@@ -138,7 +138,13 @@ void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 
 // Extract and blur highlights at reduced resolution. Composite only the glow
 // over the antialiased framebuffer, leaving text and base geometry untouched.
-function makeBloom(width: number, height: number, resolution: number) {
+function makePostEffects(
+  width: number,
+  height: number,
+  resolution: number,
+  bloom: boolean,
+  detail: boolean,
+) {
   const frame = new T.FramebufferTexture(width, height);
   frame.minFilter = frame.magFilter = T.LinearFilter;
   const scale = Math.min(1, resolution / Math.max(width, height));
@@ -179,18 +185,34 @@ function makeBloom(width: number, height: number, resolution: number) {
   const horizontal = blur(true),
     vertical = blur(false);
   const overlay = shader(
-    a.texture,
-    `gl_FragColor=vec4(texture2D(source,tex).rgb*.72,1.);`,
-    true,
+    detail ? frame : a.texture,
+    detail
+      ? `
+ vec3 c=texture2D(source,tex).rgb;
+ vec3 n=texture2D(source,clamp(tex+vec2(0.,pixel.y),0.,1.)).rgb;
+ vec3 s=texture2D(source,clamp(tex-vec2(0.,pixel.y),0.,1.)).rgb;
+ vec3 e=texture2D(source,clamp(tex+vec2(pixel.x,0.),0.,1.)).rgb;
+ vec3 w=texture2D(source,clamp(tex-vec2(pixel.x,0.),0.,1.)).rgb;
+ vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));
+ vec3 sharp=clamp(c+(c-(n+s+e+w)*.25)*.32,lo,hi);
+ gl_FragColor=vec4(sharp${bloom ? "+texture2D(glow,tex).rgb*.72" : ""},1.);`
+      : `gl_FragColor=vec4(texture2D(source,tex).rgb*.72,1.);`,
+    !detail,
   );
+  if (detail) {
+    overlay.uniforms.pixel.value.set(1 / width, 1 / height);
+    overlay.uniforms.glow = { value: a.texture };
+    overlay.fragmentShader =
+      "uniform sampler2D glow;\n" + overlay.fragmentShader;
+  }
   const quad = new FullScreenQuad(extract);
   return {
     draw(gl: T.WebGLRenderer, refresh: boolean) {
       const auto = gl.autoClear;
       gl.autoClear = false;
       try {
-        if (refresh) {
-          gl.copyFramebufferToTexture(frame);
+        if (detail || (bloom && refresh)) gl.copyFramebufferToTexture(frame);
+        if (bloom && refresh) {
           gl.setRenderTarget(a);
           quad.material = extract;
           quad.render(gl);
@@ -225,22 +247,32 @@ function makeBloom(width: number, height: number, resolution: number) {
   };
 }
 
-export function Bloom({
+export function StorePostEffects({
   resolution,
   fps,
+  bloom,
+  detail,
 }: {
   resolution: number;
   fps: number;
+  bloom: boolean;
+  detail: boolean;
 }) {
   const { gl, size, viewport } = useThree();
   const width = Math.floor(size.width * viewport.dpr),
     height = Math.floor(size.height * viewport.dpr);
   const effect = useMemo(
-    () => makeBloom(width, height, resolution),
-    [width, height, resolution],
+    () => makePostEffects(width, height, resolution, bloom, detail),
+    [width, height, resolution, bloom, detail],
   );
   const refresh = useMemo(() => frameThrottle(fps), [fps, effect]);
   useLayoutEffect(() => () => effect.dispose(), [effect]);
+  useLayoutEffect(() => {
+    if (detail) gl.domElement.dataset.hdDetail = "active";
+    return () => {
+      delete gl.domElement.dataset.hdDetail;
+    };
+  }, [gl, detail]);
   useFrame(({ scene, camera }) => {
     gl.render(scene, camera);
     if (gl.domElement.width === width && gl.domElement.height === height)

@@ -5,6 +5,7 @@ import { resizeShadowTargets } from "./reflection-pass";
 import {
   floorLightmap,
   frameMonitor,
+  wallLightmap,
   type Blocker,
 } from "@/game/store-lighting";
 
@@ -13,11 +14,13 @@ export function FloorOcclusion({
   front,
   projected,
   layout,
+  density,
 }: {
   extra: number;
   front: number;
   projected: boolean;
   layout: string;
+  density: number;
 }) {
   const mesh = useRef<T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>>(null);
   useLayoutEffect(() => {
@@ -45,7 +48,13 @@ export function FloorOcclusion({
       node.children.forEach(visit);
     }
     visit(room);
-    const { pixels, w, h } = floorLightmap(extra, blockers, projected, front);
+    const { pixels, w, h } = floorLightmap(
+      extra,
+      blockers,
+      projected,
+      front,
+      density,
+    );
     const map = new T.DataTexture(pixels, w, h);
     map.colorSpace = T.SRGBColorSpace;
     map.magFilter = map.minFilter = T.LinearFilter;
@@ -53,7 +62,7 @@ export function FloorOcclusion({
     plane.material.map = map;
     plane.material.needsUpdate = true;
     return () => map.dispose();
-  }, [extra, front, projected, layout]);
+  }, [extra, front, projected, layout, density]);
   return (
     <mesh
       ref={mesh}
@@ -64,6 +73,67 @@ export function FloorOcclusion({
       <planeGeometry args={[11 + extra, 8.8 + front]} />
       <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
     </mesh>
+  );
+}
+
+function WallAO({
+  width,
+  corner,
+  position,
+  rotation = [0, 0, 0],
+}: {
+  width: number;
+  corner: "left" | "right";
+  position: [number, number, number];
+  rotation?: [number, number, number];
+}) {
+  const map = useMemo(() => {
+    const { pixels, w, h } = wallLightmap(width, 3.2, corner);
+    const texture = new T.DataTexture(pixels, w, h);
+    texture.colorSpace = T.SRGBColorSpace;
+    texture.magFilter = texture.minFilter = T.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }, [width, corner]);
+  useLayoutEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh
+      position={position}
+      rotation={rotation}
+      userData={{ excludeFromReflection: true }}
+    >
+      <planeGeometry args={[width, 3.2]} />
+      <meshBasicMaterial
+        map={map}
+        transparent
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
+
+export function WallOcclusion({
+  extra,
+  front,
+}: {
+  extra: number;
+  front: number;
+}) {
+  return (
+    <group>
+      <WallAO
+        width={11.4 + extra}
+        corner="left"
+        position={[extra / 2, 1.6, -4.305]}
+      />
+      <WallAO
+        width={8.9 + front}
+        corner="right"
+        position={[-5.505, 1.6, front / 2]}
+        rotation={[0, Math.PI / 2, 0]}
+      />
+    </group>
   );
 }
 

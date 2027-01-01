@@ -1,7 +1,5 @@
 import { displayLayout, premises, tier } from "./business";
 import type { State } from "./engine";
-
-/** Each purchased slot has one owner; new wings receive stock before overflow. */
 export function guitarDisplay(s: State) {
   type Unit = ReturnType<typeof displayLayout>["guitars"][number];
   const base: (Unit | undefined)[] = Array(8);
@@ -9,7 +7,6 @@ export function guitarDisplay(s: State) {
     { length: tier(s, "rack") },
     () => Array(6),
   );
-  // Wing slot order alternates wall, floor stand and table, twice.
   const wings: (Unit | undefined)[][] = Array.from(
     { length: premises(s).stages },
     () => Array(6),

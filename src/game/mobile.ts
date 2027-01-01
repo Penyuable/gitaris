@@ -1,5 +1,3 @@
-// Touch-first devices (including iPad in landscape) always need the touch HUD,
-// regardless of how wide the viewport is in CSS pixels.
 export const mobileQuery =
   "(max-width: 760px), (max-height: 540px) and (max-width: 1024px), (pointer: coarse)";
 
@@ -10,7 +8,6 @@ export function joystickVector(x: number, y: number, radius: number) {
   return { x: x * scale, y: y * scale };
 }
 
-// Convert the stick's screen axes to ground-plane movement after orbiting.
 export function groundMotion(x: number, y: number, azimuth: number) {
   const cos = Math.cos(azimuth),
     sin = Math.sin(azimuth);

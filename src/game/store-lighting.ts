@@ -12,11 +12,12 @@ export function floorLightmap(
   blockers: Blocker[],
   projected: boolean,
   front = 0,
+  density = 24,
 ) {
   const width = 11 + extra,
     depth = 8.8 + front;
-  const w = Math.round(width * 24),
-    h = Math.round(depth * 24);
+  const w = Math.round(width * density),
+    h = Math.round(depth * density);
   const pixels = new Uint8Array(w * h * 4);
   for (const b of blockers) {
     const reach = Math.min(0.85, b.height + 0.16);
@@ -45,8 +46,10 @@ export function floorLightmap(
         const u = Math.max(b.left - x, 0, x - b.right);
         const v = Math.max(b.back - z, 0, z - b.front);
         const distance = Math.sqrt(u * u + v * v);
-        const occlusion = Math.max(0, 1 - distance / reach) ** 3;
-        let shade = 0.48 * occlusion;
+        // A tight contact lobe plus a wider, softer falloff anchors furniture
+        // without making its entire surrounding floor uniformly dark.
+        const occlusion = Math.max(0, 1 - distance / reach);
+        let shade = 0.48 * occlusion ** 3 + 0.14 * occlusion ** 1.5;
         if (projected) {
           // Sweep the footprint away from the key light. The penumbra
           // widens as the projecting surface rises above the floor.
@@ -68,8 +71,36 @@ export function floorLightmap(
         pixels[i] = 40;
         pixels[i + 1] = 26;
         pixels[i + 2] = 18;
-        pixels[i + 3] = Math.max(pixels[i + 3], Math.round(shade * 255));
+        const previous = pixels[i + 3] / 255;
+        const strongest = Math.max(previous, shade);
+        const combined =
+          strongest + 0.2 * Math.min(previous, shade) * (1 - strongest);
+        pixels[i + 3] = Math.round(Math.min(0.74, combined) * 255);
       }
+    }
+  }
+  return { pixels, w, h };
+}
+
+/** Static wall/base and inside-corner AO; no depth/normal scene render required. */
+export function wallLightmap(
+  width: number,
+  height: number,
+  corner: "left" | "right",
+) {
+  const w = Math.ceil(width * 24),
+    h = Math.ceil(height * 32);
+  const pixels = new Uint8Array(w * h * 4);
+  for (let row = 0; row < h; row++) {
+    const y = ((row + 0.5) * height) / h;
+    for (let col = 0; col < w; col++) {
+      const x = (((corner === "left" ? col : w - 1 - col) + 0.5) * width) / w;
+      const shade = 0.27 * Math.exp(-y / 0.24) + 0.19 * Math.exp(-x / 0.22);
+      const i = (row * w + col) * 4;
+      pixels[i] = 38;
+      pixels[i + 1] = 33;
+      pixels[i + 2] = 28;
+      pixels[i + 3] = Math.round(Math.min(0.46, shade) * 255);
     }
   }
   return { pixels, w, h };
@@ -99,6 +130,8 @@ export function graphicsProfile(
     dpr: mobile ? baseDpr : Math.min(baseDpr, Math.sqrt(maxPixels / area)),
     mapSize: mobile || step > 0 ? 768 : 1024,
     lamps: high && step === 0,
+    aoDensity: high && !mobile ? 48 : mobile ? 24 : 32,
+    detail: high,
     // High keeps its defining effect even when automatic FPS adaptation runs.
     reflection: high,
     reflectionSize: mobile

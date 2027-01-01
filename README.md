@@ -80,6 +80,8 @@ For a laptop-class GPU such as GTX 1650 Ti, use **Mode lancar · 1080p → Gunak
 
 Desktop adaptation now reduces effects after sustained FPS below 50; mobile retains its lower-FPS threshold. Additional lights are removed first, then shadow maps and Bloom if overload continues. High quality retains floor reflections throughout adaptation, reducing their resolution to 192 and then 128 pixels instead of disabling them. Contact shading remains as a lightweight fallback. These adjustments do not overwrite the saved quality/Bloom choices, and the pause menu indicates when adaptation is active. Desktop pixel budgets also constrain 4K displays. These are tested rendering budgets, not a measured FPS guarantee: GTX 1650 Ti hardware benchmarking remains to be performed.
 
+Ambient occlusion now combines tight furniture contacts, soft surrounding shade and baked wall/base/corner gradients. High desktop AO uses 48 texels per world unit, Medium 32 and mobile 24; these maps are rebuilt on layout changes rather than every frame. High also enables a five-tap, neighborhood-clamped HD sharpening composite. It shares the framebuffer capture/composite with Bloom, works with Bloom off, and preserves the existing render-pixel budget and floor reflections.
+
 ```sh
 npm test
 npm run typecheck

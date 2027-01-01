@@ -1,7 +1,5 @@
 import type { Product } from "./catalog";
 
-// Front elevation in scale-length units. Nut -80, bridge 88, tail 122.
-// Each row is a cubic Bézier from the previous endpoint.
 type Curve = [number, number, number, number, number, number];
 export const contours = {
   Strat: [

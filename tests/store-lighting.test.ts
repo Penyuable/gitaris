@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   floorLightmap,
+  wallLightmap,
   frameMonitor,
   graphicsProfile,
   frameThrottle,
@@ -24,6 +25,53 @@ test("floor AO fades away from contact and projected shadows follow the key ligh
   assert.ok(shadows(0.7, -0.9) > ao(0.7, -0.9));
   assert.equal(shadows(-0.9, 0.9), ao(-0.9, 0.9));
   assert.equal(floorLightmap(6, [], true).w, 17 * 24);
+});
+
+test("contact AO combines inside corners without crushing overlapping furniture to black", () => {
+  const box = { left: -0.5, right: 0.5, front: 0.5, back: -0.5, height: 1 };
+  const single = floorLightmap(0, [box], false);
+  const overlap = floorLightmap(0, Array(20).fill(box), false);
+  const alpha = (map: typeof single) =>
+    map.pixels[(Math.floor(map.h / 2) * map.w + Math.floor(map.w / 2)) * 4 + 3];
+  assert.ok(alpha(overlap) > alpha(single));
+  assert.ok(alpha(overlap) <= Math.ceil(0.74 * 255));
+  assert.ok(alpha(single) > 0.55 * 255);
+});
+
+test("HD floor AO increases spatial resolution over the entire expanded footprint", () => {
+  const standard = floorLightmap(6, [], false, 6, 24);
+  const hd = floorLightmap(6, [], false, 6, 48);
+  assert.equal(hd.w, standard.w * 2);
+  assert.equal(hd.h, standard.h * 2);
+  assert.equal(hd.pixels.length, hd.w * hd.h * 4);
+});
+
+test("wall AO follows the floor seam and mirrors the correct inside corner", () => {
+  const left = wallLightmap(11.4, 3.2, "left");
+  const right = wallLightmap(11.4, 3.2, "right");
+  const at = (x: number, y: number) => left.pixels[(y * left.w + x) * 4 + 3];
+  assert.ok(at(0, 0) > at(Math.floor(left.w / 2), 0));
+  assert.ok(
+    at(Math.floor(left.w / 2), 0) > at(Math.floor(left.w / 2), left.h - 1),
+  );
+  assert.ok(at(0, 0) < 0.47 * 255);
+  for (let y = 0; y < left.h; y++)
+    for (let x = 0; x < left.w; x++)
+      assert.equal(
+        at(x, y),
+        right.pixels[(y * right.w + right.w - 1 - x) * 4 + 3],
+      );
+});
+
+test("High retains HD detail and denser AO while cheaper presets avoid the detail pass", () => {
+  for (const step of [0, 1, 2]) {
+    const high = graphicsProfile(false, "Tinggi", step);
+    const medium = graphicsProfile(false, "Sedang", step);
+    assert.ok(high.detail && high.reflection);
+    assert.ok(high.aoDensity > medium.aoDensity);
+    assert.equal(medium.detail, false);
+    assert.equal(graphicsProfile(false, "Rendah", step).detail, false);
+  }
 });
 
 test("1080p medium avoids supersampling and extra full-scene reflection passes", () => {

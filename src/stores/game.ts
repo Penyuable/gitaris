@@ -2,6 +2,11 @@
 import { create } from "zustand";
 import type { State, Command } from "@/game/engine";
 import {
+  workflowAlerts,
+  mergeWorkflowAlerts,
+  type WorkflowAlert,
+} from "@/game/workflow-alerts";
+import {
   DEFAULT_GRAPHICS,
   isGraphicsQuality,
   readGraphicsSettings,
@@ -24,6 +29,10 @@ export type Panel =
   | "dayEnd"
   | null;
 interface Store {
+  alerts: WorkflowAlert[];
+  dismissAlert: () => void;
+  inventoryFilter: string;
+  openWarehouse: () => void;
   game: State | null;
   panel: Panel;
   linked: boolean;
@@ -50,6 +59,13 @@ let pending = 0;
 let commandToken = "";
 
 export const useGame = create<Store>((set, get) => ({
+  alerts: [],
+  dismissAlert: () => set((s) => ({ alerts: s.alerts.slice(1) })),
+  inventoryFilter: "Semua",
+  openWarehouse: () => {
+    get().setPanel("inventory");
+    set({ inventoryFilter: "Gudang" });
+  },
   game: null,
   panel: null,
   linked: false,
@@ -84,7 +100,12 @@ export const useGame = create<Store>((set, get) => ({
   },
   setPanel: (panel) => {
     const resume = get().panel === "pause" && panel === null;
-    set({ panel, invite: "", paused: panel === "pause" || panel === "dayEnd" });
+    set({
+      panel,
+      invite: "",
+      paused: panel === "pause" || panel === "dayEnd",
+      inventoryFilter: "Semua",
+    });
     if (resume) void get().load();
   },
   clearError: () => set({ error: "" }),
@@ -102,7 +123,16 @@ export const useGame = create<Store>((set, get) => ({
         const d = await r.json();
         if (!r.ok) throw Error(d.error);
         commandToken = d.commandToken;
-        set({ game: d.state, mode: d.mode, linked: !!d.linked, error: "" });
+        set((s) => ({
+          game: d.state,
+          mode: d.mode,
+          linked: !!d.linked,
+          error: "",
+          alerts: mergeWorkflowAlerts(
+            s.alerts,
+            workflowAlerts(s.game, d.state),
+          ),
+        }));
       } catch (e) {
         set({ error: e instanceof Error ? e.message : "Koneksi gagal." });
       }
@@ -145,8 +175,16 @@ export const useGame = create<Store>((set, get) => ({
             invite: "",
             panel: null,
             paused: false,
+            alerts: [],
           });
-        } else set({ game: d.state });
+        } else
+          set((s) => ({
+            game: d.state,
+            alerts: mergeWorkflowAlerts(
+              s.alerts,
+              workflowAlerts(s.game, d.state),
+            ),
+          }));
       } catch (e) {
         set({ error: e instanceof Error ? e.message : "Koneksi gagal." });
       } finally {

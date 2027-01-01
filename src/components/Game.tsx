@@ -37,6 +37,7 @@ import CustomizePanel from "./CustomizePanel";
 import UpgradePanel from "./UpgradePanel";
 import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
+import WorkflowPopup from "./WorkflowPopup";
 import { pedalType } from "@/game/instruments";
 import { isNight, skyWeights } from "@/game/night";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
@@ -140,7 +141,7 @@ function ProductArt({
   );
 }
 export default function Game() {
-  const { game, panel, setPanel, load, send, error, clearError, busy } =
+  const { game, panel, setPanel, load, send, error, clearError, busy, alerts } =
     useGame();
   useEffect(() => {
     useGame.getState().loadGraphics();
@@ -166,6 +167,10 @@ export default function Game() {
     const listener = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.preventDefault();
+        if (useGame.getState().alerts.length && !useGame.getState().paused) {
+          useGame.getState().dismissAlert();
+          return;
+        }
         setPanel(useGame.getState().panel ? null : "pause");
         return;
       }
@@ -176,7 +181,7 @@ export default function Game() {
       )
         return;
       // Within a dialog, Tab belongs to the focus trap, not the inventory shortcut.
-      if (useGame.getState().panel) return;
+      if (useGame.getState().panel || useGame.getState().alerts.length) return;
       if (e.code === "Tab") {
         e.preventDefault();
         setPanel("inventory");
@@ -207,6 +212,9 @@ export default function Game() {
     );
   const skyMode = game.appearance.sky ?? "auto";
   const sky = skyWeights(skyMode, game.minute);
+  const notice =
+    panel !== "pause" && panel !== "dayEnd" ? alerts[0] : undefined;
+  const obscured = panel !== null || !!notice;
   return (
     <main
       className={`game-shell${isNight(skyMode, game.minute) ? " is-night" : ""}${sky.sunset > 0.45 ? " is-sunset" : ""}`}
@@ -214,17 +222,21 @@ export default function Game() {
       {/* Keep projected labels inside the clipped world layer. */}
       <div
         className="game-world"
-        data-obscured={panel !== null}
-        inert={panel !== null}
-        aria-hidden={panel !== null}
+        data-obscured={obscured}
+        inert={obscured}
+        aria-hidden={obscured}
       >
         <Scene />
       </div>
       <GameHUD />
-      {panel && (
-        <GameDialog panel={panel}>
-          <Panels key={panel} panel={panel} />
-        </GameDialog>
+      {notice ? (
+        <WorkflowPopup alert={notice} />
+      ) : (
+        panel && (
+          <GameDialog panel={panel}>
+            <Panels key={panel} panel={panel} />
+          </GameDialog>
+        )
       )}
       {error && (
         <div className="error-toast" role="alert">
@@ -254,7 +266,9 @@ function Panels({ panel }: { panel: Panel }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [checks, setChecks] = useState<boolean[]>(Array(6).fill(false));
   const [reset, setReset] = useState(false);
-  const [filter, setFilter] = useState("Semua");
+  const [filter, setFilter] = useState(() =>
+    panel === "inventory" ? useGame.getState().inventoryFilter : "Semua",
+  );
   if (!game) return null;
   if (panel === "more") return <MobileMenu />;
   if (panel === "customize") return <CustomizePanel />;

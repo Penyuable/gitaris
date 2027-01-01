@@ -25,15 +25,22 @@ const titles = {
 export default function GameDialog({
   panel,
   children,
+  title,
+  onClose,
+  variant,
 }: {
   panel: NonNullable<Panel>;
   children: React.ReactNode;
+  title?: string;
+  onClose?: () => void;
+  variant?: "notice";
 }) {
   const mobile = useMobile();
   const balance = useGame((s) =>
     panel === "market" && mobile ? s.game?.cash : undefined,
   );
   const setPanel = useGame((s) => s.setPanel);
+  const dismiss = onClose ?? (() => setPanel(null));
   const dialog = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -77,14 +84,14 @@ export default function GameDialog({
   }, [panel]);
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${variant === "notice" ? " workflow-backdrop" : ""}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setPanel(null);
+        if (e.target === e.currentTarget) dismiss();
       }}
     >
       <section
         ref={dialog}
-        className={`modal ${panel === "market" ? "wide" : ""}`}
+        className={`modal ${panel === "market" ? "wide" : ""}${variant === "notice" ? " workflow-dialog" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-dialog-title"
@@ -96,7 +103,7 @@ export default function GameDialog({
                 ? "ISTIRAHAT SEJENAK"
                 : "SENAR · MANAJEMEN TOKO"}
             </span>
-            <h2 id="game-dialog-title">{titles[panel]}</h2>
+            <h2 id="game-dialog-title">{title ?? titles[panel]}</h2>
             {balance !== undefined && (
               <div className="market-cash" role="status">
                 Kas toko {money(balance)}
@@ -106,7 +113,7 @@ export default function GameDialog({
           <button
             ref={close}
             className="icon-button"
-            onClick={() => setPanel(null)}
+            onClick={dismiss}
             aria-label="Tutup panel"
           >
             <X size={21} />

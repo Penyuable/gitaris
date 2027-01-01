@@ -3070,3 +3070,13 @@ body {
 .team-summary p {
   margin: 6px 0;
 }
+
+.workflow-notice { max-width: 470px; margin: 0 auto; padding: 8px 0; text-align: center; }
+.workflow-notice-icon { display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto 16px; border: 1px solid #a3ad79; border-radius: 22px; background: #e8eddc; color: #546a3d; }
+.workflow-notice-lead { font-size: 1.2rem; font-weight: 700; color: #344b38; }
+.workflow-products { display: grid; gap: 8px; padding: 12px 16px; margin: 16px 0; list-style: none; text-align: left; background: #edf0e5; border-radius: 10px; }
+.workflow-products li { display: flex; gap: 10px; align-items: center; }
+.workflow-products svg { flex-shrink: 0; }
+.workflow-notice .button-row { justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+.modal-backdrop.workflow-backdrop { align-items: center; padding: 12px; }
+.modal.workflow-dialog { width: 560px; max-height: calc(100dvh - 24px); border-radius: 18px; margin: 0; }

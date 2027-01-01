@@ -82,6 +82,8 @@ Desktop adaptation now reduces effects after sustained FPS below 50; mobile reta
 
 Ambient occlusion now combines tight furniture contacts, soft surrounding shade and baked wall/base/corner gradients. High desktop AO uses 48 texels per world unit, Medium 32 and mobile 24; these maps are rebuilt on layout changes rather than every frame. High also enables a five-tap, neighborhood-clamped HD sharpening composite. It shares the framebuffer capture/composite with Bloom, works with Bloom off, and preserves the existing render-pixel budget and floor reflections.
 
+Arriving shipments and completed QC show a centered popup with product names and the next action. Simultaneous items are grouped, including work completed by hired staff. QC results retain automatic warehouse storage; **Buka gudang** opens inventory filtered to warehouse stock. Existing events do not replay after page reload. Run `node --import tsx scripts/workflow-smoke.mjs` against a running server to exercise delivery, QC and warehouse navigation in isolated desktop/mobile fixtures.
+
 ```sh
 npm test
 npm run typecheck

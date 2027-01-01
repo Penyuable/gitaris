@@ -208,7 +208,7 @@ function Person({
   const near = useRef("");
   const project = useMemo(createLabelProjector, []);
   const compact = useMobile();
-  const panel = useGame((s) => s.panel);
+  const panel = useGame((s) => s.panel ?? (s.alerts.length ? "pause" : null));
   const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
   const { extra, front } = floorSize(stages);
   const racks = useGame((s) => (s.game ? tier(s.game, "rack") : 0));
@@ -566,7 +566,7 @@ function Room({
   const project = useMemo(createLabelProjector, []);
   const compact = useMobile();
   useFrame(({ camera, size }) => {
-    if (useGame.getState().panel) return;
+    if (useGame.getState().panel || useGame.getState().alerts.length) return;
     for (const station of stations)
       project(
         labels.get(station.id),
@@ -1307,7 +1307,7 @@ export default function StoreScene() {
     useGame.setState({ performanceStep: step });
   }, [step]);
   const profile = graphicsProfile(mobile, quality, step, viewport);
-  const panel = useGame((s) => s.panel);
+  const panel = useGame((s) => s.panel ?? (s.alerts.length ? "pause" : null));
   return (
     <>
       <Canvas

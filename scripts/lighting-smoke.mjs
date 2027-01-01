@@ -67,6 +67,7 @@ try {
     });
     await page.goto(process.env.TEST_URL || "http://127.0.0.1:3000");
     await page.waitForSelector(".player-label:not([hidden])");
+    await page.waitForSelector("canvas[data-floor-reflection]");
     await page.waitForTimeout(350);
     if (shots) await page.screenshot({ path: `${shots}/${sky}-initial.png` });
     const canvas = page.locator(".game-world canvas");
@@ -84,6 +85,13 @@ try {
     await page.waitForTimeout(450);
     await page.keyboard.up("KeyD");
     if (shots) await page.screenshot({ path: `${shots}/${sky}-moving.png` });
+    const reflectionResolution = Number(
+      await canvas.getAttribute("data-floor-reflection"),
+    );
+    assert.ok(
+      reflectionResolution >= 128,
+      "High must retain floor reflections after FPS adaptation",
+    );
     assert.deepEqual(errors, []);
     console.log(
       `${sky}: expanded store, Bloom, camera orbit and movement rendered without page/shader errors`,

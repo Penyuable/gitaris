@@ -124,6 +124,7 @@ export function buildInstrument(p: Product) {
     const type = style(p),
       prs = type === "PRS",
       strat = type === "Strat",
+      breeze = p.model === "Breeze 112",
       burst = strat && p.model === "Coast 60",
       tele = type === "Tele",
       folk = type === "Folk",
@@ -277,7 +278,35 @@ export function buildInstrument(p: Product) {
       ])
         disc(x, y, 0.82, 0.59, 0.24, "#898579");
     }
-    if (type === "Double" || bass) {
+    if (breeze) {
+      curvedPlate(
+        [
+          [-7, 34],
+          [-14, 30, -12, 43, -13, 58],
+          [-15, 70, -20, 85, -9, 84],
+          [-10, 81],
+          [11, 81],
+          [11, 85],
+          [19, 88, 25, 99, 32, 99],
+          [38, 96, 27, 78, 25, 65],
+          [23, 51, 31, 41, 29, 28],
+          [28, 26],
+          [27, 40, 16, 44, 6, 39],
+        ],
+        "#f7f7ed",
+      );
+      for (const [x, y] of [
+        [-10, 36],
+        [-14, 66],
+        [-12, 82],
+        [11, 42],
+        [28, 30],
+        [26, 52],
+        [26, 79],
+        [31, 96],
+      ])
+        disc(x, y, 0.83, 0.55, 0.22, "#858986");
+    } else if (type === "Double" || bass) {
       curvedPlate(
         [
           [-5, 34],
@@ -544,6 +573,25 @@ export function buildInstrument(p: Product) {
         7.8,
       );
       disc(0, -83, 1.9, 1.25, 0.28, "#765131");
+    } else if (breeze) {
+      curvedPlate(
+        [
+          [-nut, -80],
+          [-9, -87],
+          [-5, -100],
+          [-1, -117],
+          [1, -128, 14, -131, 16, -122],
+          [18, -116, 10, -112, 10, -107],
+          [10, -94],
+          [nut, -86],
+          [nut, -80],
+        ],
+        maple,
+        -6,
+        7.8,
+      );
+      disc(10, -121, 1.9, 1.65, 0.2, "#6f5f42");
+      disc(10, -121, 2.03, 0.8, 0.14, maple);
     } else if (prs) {
       curvedPlate(
         [
@@ -634,20 +682,22 @@ export function buildInstrument(p: Product) {
       const side = inline || i < 3 ? -1 : 1,
         t = i / (count - 1),
         u = t - 0.5;
-      const y = strat
-        ? -89 - t * 30
-        : tele
-          ? -90 - t * 31
-          : inline
-            ? -87 - t * 28
-            : -89 - (i < 3 ? i : 5 - i) * 10;
-      const x = strat
-        ? -6 + t * 9
-        : tele
-          ? -4.5 + t * 9
-          : inline
-            ? -3 - t * 5
-            : side * (prs ? 6.7 - (i < 3 ? i : 5 - i) * 1.25 : 5.7);
+      const y =
+        strat || breeze
+          ? -89 - t * 30
+          : tele
+            ? -90 - t * 31
+            : inline
+              ? -87 - t * 28
+              : -89 - (i < 3 ? i : 5 - i) * 10;
+      const x =
+        strat || breeze
+          ? -6 + t * 9
+          : tele
+            ? -4.5 + t * 9
+            : inline
+              ? -3 - t * 5
+              : side * (prs ? 6.7 - (i < 3 ? i : 5 - i) * 1.25 : 5.7);
       const neck = u * (nut * 2 - 2),
         bridge = u * (count === 7 ? 15 : 13);
       const radius = bass ? 0.24 : 0.14 - 0.055 * t;
@@ -698,12 +748,22 @@ export function buildInstrument(p: Product) {
         }
         continue;
       }
-      if (strat) {
-        const dual = burst && y > 70;
+      if (strat || breeze) {
+        const dual = (burst || breeze) && y > 70;
         const angle = !dual && y > 70 ? -0.19 : 0;
         if (dual) box(0, y, 1.4, 19.4, 10, 1.6, black, 0.8);
         for (const offset of dual ? [-2.2, 2.2] : [0]) {
-          box(0, y + offset, 2.6, 18.2, 4.3, 3.6, "#f0e5bb", 1.7, angle);
+          box(
+            0,
+            y + offset,
+            2.6,
+            18.2,
+            4.3,
+            3.6,
+            breeze ? "#f5f5ed" : "#f0e5bb",
+            1.7,
+            angle,
+          );
           for (let i = 0; i < 6; i++) {
             const x = (i - 2.5) * 2.5;
             disc(
@@ -808,27 +868,32 @@ export function buildInstrument(p: Product) {
     if (folk) box(0, 88, 5, 17, 1, 1, ivory);
     if (["LP", "Hollow", "SG"].includes(type))
       box(0, 98, 1.8, 21, 3.5, 3.6, chrome, 1);
-    if (strat) {
+    if (strat || breeze) {
       box(0, 88, 0.85, 21, 11, 1.7, chrome, 0.8);
       for (let i = 0; i < 6; i++) {
         const x = (i - 2.5) * 2.6;
         box(x, 91, 2, 1.9, 3.6, 1.3, "#929694", 0.4);
         disc(x, 92, 2.72, 0.48, 0.2, "#555656");
       }
-      part(
-        new T.SphereGeometry(1, 24, 12).scale(10, 4.5, 1.5),
-        chrome,
-        23,
-        102,
-        0,
-        -0.62,
-      );
-      disc(23, 102, 1.49, 2.25, 0.42, "#8a8885");
-      disc(23, 102, 1.75, 1.33, 0.25, black);
+      if (!breeze)
+        part(
+          new T.SphereGeometry(1, 24, 12).scale(10, 4.5, 1.5),
+          chrome,
+          23,
+          102,
+          0,
+          -0.62,
+        );
+      if (!breeze) {
+        disc(23, 102, 1.49, 2.25, 0.42, "#8a8885");
+        disc(23, 102, 1.75, 1.33, 0.25, black);
+      }
       box(24, 75, 0.92, 0.75, 12, 0.4, "#655d50", 0, 0.64);
       box(23, 73, 2.5, 2.3, 3.6, 3.2, ivory, 0.8, 0.64);
-      wire(9, 89, 4, 18, 72, 6, 0.53, chrome);
-      wire(18, 72, 6, 18, 61, 6, 0.95, "#e9dbac");
+      if (!breeze) {
+        wire(9, 89, 4, 18, 72, 6, 0.53, chrome);
+        wire(18, 72, 6, 18, 61, 6, 0.95, "#e9dbac");
+      }
     }
     if (type === "Jazz") {
       const start = 106;

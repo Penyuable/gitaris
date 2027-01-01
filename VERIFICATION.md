@@ -2,6 +2,10 @@
 
 Verified in this workspace:
 
+- High reflection retention: 78 unit tests, strict TypeScript and production build pass. High now retains floor reflections at every adaptive step (desktop 384 → 192 → 128 pixels; mobile 192 → 128), while Medium/Low omit the pass. Reflection blend increased from 8.5% to 30%, blur reduced, and the surface moved just above the floor AO overlay. WebKit passed full-store day/night, camera orbit and movement checks with an explicit assertion that the High reflection remained mounted at a valid resolution. Day/night screenshots were inspected for visible furniture reflections and absence of star speckles. Hardware FPS is not measured.
+
+- Breeze 112 reference update: the shared 3D mesh now has a blue asymmetric double-cut body, white pickguard, white HSS pickups, chrome tremolo bridge, two controls and a rounded maple six-in-line headstock. `public/guitars/p6.webp` was regenerated from the same geometry and visually inspected. All 77 unit tests and strict TypeScript pass, including complete mesh, finite normals, silhouette bounds and catalog-image checks for every guitar. The catalog rendering script supports `PRODUCT_ID=p6` for updating a single product.
+
 - Guitar display placement: 77 unit tests pass. Every building/rack tier combination fills its purchased capacity with each inventory guitar exactly once. Three displayed guitars populate the newest wing's wall, floor stand and table first. Warehouse stock, accessories and effects remain separate; display removal and serialized saves preserve the mapping. The scene now uses this shared allocation instead of waiting for all old racks to overflow.
 - Expanded display browser checks: `DISPLAY_FIXTURE=3` and `DISPLAY_FIXTURE=26` with `scripts/lighting-smoke.mjs` passed in day/night views, camera orbit and player movement without page/shader errors. Screenshots confirm the three fixture types in the newest wing and all 26 allocated guitars at capacity. Production build and strict TypeScript pass.
 

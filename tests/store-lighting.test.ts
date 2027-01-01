@@ -48,15 +48,28 @@ test("desktop pixel budgets also apply to 4K monitors", () => {
     }
   }
 });
-test("desktop adaptation removes expensive effects without changing the requested preset", () => {
+test("desktop adaptation reduces effects but keeps High reflections at a smaller resolution", () => {
   const high = graphicsProfile(false, "Tinggi", 0);
   const reduced = graphicsProfile(false, "Tinggi", 1);
   const low = graphicsProfile(false, "Tinggi", 2);
   assert.ok(high.reflection && high.lamps && high.bloom);
-  assert.ok(!reduced.reflection && !reduced.lamps);
-  assert.ok(!low.dynamic && !low.reflection && !low.bloom);
+  assert.ok(reduced.reflection && !reduced.lamps);
+  assert.ok(!low.dynamic && low.reflection && !low.bloom);
+  assert.ok(high.reflectionSize > reduced.reflectionSize);
+  assert.ok(reduced.reflectionSize > low.reflectionSize);
   assert.ok(high.dpr >= reduced.dpr && reduced.dpr >= low.dpr);
   assert.ok(high.mapSize >= reduced.mapSize);
+});
+
+test("only High enables floor reflections and never loses them during adaptation", () => {
+  for (const mobile of [false, true])
+    for (const step of [0, 1, 2]) {
+      const high = graphicsProfile(mobile, "Tinggi", step);
+      assert.equal(high.reflection, true);
+      assert.ok(high.reflectionSize >= 128);
+      for (const quality of ["Rendah", "Sedang"] as const)
+        assert.equal(graphicsProfile(mobile, quality, step).reflection, false);
+    }
 });
 test("desktop detects sustained sub-50 FPS without reacting to healthy 55 FPS", () => {
   const healthy = frameMonitor(50);

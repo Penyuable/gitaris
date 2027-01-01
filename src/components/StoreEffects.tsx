@@ -50,7 +50,7 @@ export function FloorReflection({
   layout: string;
 }) {
   const revision = useRef(layout);
-  const invalidate = useThree((s) => s.invalidate);
+  const { gl, invalidate } = useThree();
   useLayoutEffect(() => {
     revision.current = layout;
     invalidate();
@@ -68,7 +68,9 @@ export function FloorReflection({
             color: { value: null },
             textureMatrix: { value: null },
             tDiffuse: { value: null },
-            texel: { value: new T.Vector2(2.5 / resolution, 2.5 / resolution) },
+            texel: {
+              value: new T.Vector2(1.25 / resolution, 1.25 / resolution),
+            },
           },
           vertexShader: `uniform mat4 textureMatrix;
  varying vec4 projected;
@@ -87,7 +89,7 @@ export function FloorReflection({
  c+=.08*(texture2D(tDiffuse,clamp(uv+texel,0.,1.))+texture2D(tDiffuse,clamp(uv-texel,0.,1.))+
  texture2D(tDiffuse,clamp(uv+vec2(-texel.x,texel.y),0.,1.))+texture2D(tDiffuse,clamp(uv+vec2(texel.x,-texel.y),0.,1.)));
  if(c.a<.001)discard;
- gl_FragColor=vec4(c.rgb/max(c.a,.001),c.a*.085);
+ gl_FragColor=vec4(c.rgb/max(c.a,.001),c.a*.30);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,
@@ -108,6 +110,13 @@ export function FloorReflection({
     };
     return surface;
   }, [extra, front, resolution]);
+  useLayoutEffect(() => {
+    // Expose the effective effect for renderer diagnostics and browser regressions.
+    gl.domElement.dataset.floorReflection = String(resolution);
+    return () => {
+      delete gl.domElement.dataset.floorReflection;
+    };
+  }, [gl, resolution]);
   useLayoutEffect(
     () => () => {
       mirror.geometry.dispose();
@@ -119,7 +128,7 @@ export function FloorReflection({
     <primitive
       object={mirror}
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[extra / 2, 0.025, front / 2]}
+      position={[extra / 2, 0.029, front / 2]}
     />
   );
 }

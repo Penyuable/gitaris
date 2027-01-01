@@ -959,7 +959,9 @@ function Panels({ panel }: { panel: Panel }) {
         </p>
         <p className="muted" role="status">
           {performanceStep > 0
-            ? "Mode adaptif aktif: efek dikurangi setelah FPS turun. Preset tersimpan tetap sama."
+            ? quality === "Tinggi"
+              ? "Mode adaptif aktif: resolusi efek dikurangi setelah FPS turun. Pantulan lantai tetap aktif pada kualitas Tinggi."
+              : "Mode adaptif aktif: efek dikurangi setelah FPS turun. Preset tersimpan tetap sama."
             : "Penyesuaian FPS otomatis aktif di desktop dan mobile. Pantulan lantai realtime tersedia pada kualitas Tinggi."}
         </p>
         <div className="button-row">

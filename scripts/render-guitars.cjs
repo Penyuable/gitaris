@@ -91,6 +91,10 @@ async function render(p) {
     .toFile("public/guitars/" + p.id + ".webp");
 }
 (async () => {
-  for (const product of catalog.filter((p) => p.category === "Gitar"))
+  for (const product of catalog.filter(
+    (p) =>
+      p.category === "Gitar" &&
+      (!process.env.PRODUCT_ID || p.id === process.env.PRODUCT_ID),
+  ))
     await render(product);
 })();

@@ -22,7 +22,7 @@ const entries: [string, string, Category, string, number, string][] = [
   ["Gisbon", "Ember One", "Gitar", "Les Paul-style", 6500000, "#b96539"],
   ["Pieres", "Aurora 24", "Gitar", "PRS-style", 8000000, "#eca42d"],
   ["Ibanex", "Velocity", "Gitar", "Superstrat", 3900000, "#636b73"],
-  ["Yahema", "Breeze 112", "Gitar", "Double cut", 2100000, "#cfdbc7"],
+  ["Yahema", "Breeze 112", "Gitar", "Double cut", 2100000, "#477fa3"],
   ["Squeer", "Sunday Club", "Gitar", "Strat-style", 2600000, "#dc947b"],
   ["Epitone", "Maple Hollow", "Gitar", "Hollow body", 4800000, "#b78041"],
   ["Yahema", "Cedar Folk", "Gitar", "Acoustic", 1700000, "#d5ae75"],

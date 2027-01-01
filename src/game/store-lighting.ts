@@ -99,8 +99,17 @@ export function graphicsProfile(
     dpr: mobile ? baseDpr : Math.min(baseDpr, Math.sqrt(maxPixels / area)),
     mapSize: mobile || step > 0 ? 768 : 1024,
     lamps: high && step === 0,
-    reflection: high && step === 0,
-    reflectionSize: mobile ? 192 : 256,
+    // High keeps its defining effect even when automatic FPS adaptation runs.
+    reflection: high,
+    reflectionSize: mobile
+      ? step > 0
+        ? 128
+        : 192
+      : step >= 2
+        ? 128
+        : step === 1
+          ? 192
+          : 384,
     bloom: step < 2,
     bloomSize: mobile ? 256 : high ? 384 : 256,
     bloomFPS: mobile ? 15 : high ? 30 : 20,

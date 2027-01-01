@@ -29,6 +29,8 @@ test("purchase → delivery → QC → price → display preserves money and sto
   assert.throws(() => applyCommand(s, { type: "display", id }));
   assert.throws(() => applyCommand(s, { type: "qc", id, checks: [true] }));
   s = applyCommand(s, { type: "qc", id, checks: Array(6).fill(true) });
+  assert.equal(s.inventory[2].checked, false);
+  advance(s, 12);
   if (s.inventory[2].defective) s = applyCommand(s, { type: "repair", id });
   s = applyCommand(s, { type: "price", id, price: 4200000 });
   s = applyCommand(s, { type: "display", id });
@@ -191,6 +193,7 @@ test("visitor counters before purchase, used stock requires QC and cannot be ret
   assert.throws(() => applyCommand(s, { type: "listOnline", id: item.id }));
   item.defective = true;
   s = applyCommand(s, { type: "qc", id: item.id, checks: Array(6).fill(true) });
+  advance(s, 12);
   assert.throws(() => applyCommand(s, { type: "return", id: item.id }));
   s = applyCommand(s, { type: "repair", id: item.id });
   assert.equal(

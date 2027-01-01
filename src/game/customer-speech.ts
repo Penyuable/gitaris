@@ -12,7 +12,7 @@ export function customerComplaint(
           "Belum ada yang dijual? Oke, saya balik lagi nanti!",
           "Mau cari gitar, tapi display-nya kosong. Ditunggu stok barunya!",
         ]
-      : reason === "unavailable"
+      : reason === "unavailable"  
         ? [
             `${product} sudah tidak tersedia ya? Saya kembali lain waktu.`,
             `Yah, ${product} sudah habis. Kabari kalau restock, Bang!`,

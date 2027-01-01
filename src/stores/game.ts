@@ -122,11 +122,12 @@ export const useGame = create<Store>((set, get) => ({
     });
   },
   setPanel: (panel) => {
-    const resume = get().panel === "pause" && panel === null;
+    const paused = panel === "pause" || panel === "dayEnd";
+    const resume = get().paused && !paused;
     set({
       panel,
       invite: "",
-      paused: panel === "pause" || panel === "dayEnd",
+      paused,
       inventoryFilter: "Semua",
     });
     if (resume) void get().load();
@@ -168,7 +169,11 @@ export const useGame = create<Store>((set, get) => ({
   },
   send: async (command) => {
     const tick = command.type === "tick";
-    if (tick && (pending || loading || !get().game?.open)) return;
+    if (
+      tick &&
+      (pending || loading || (!get().game?.open && !get().game?.qcJob))
+    )
+      return;
     pending++;
     const task = async () => {
       if (command.type !== "tick") set({ busy: true, error: "" });

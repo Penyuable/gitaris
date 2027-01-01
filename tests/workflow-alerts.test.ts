@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initialState, applyCommand, type Order } from "../src/game/engine";
+import {
+  initialState,
+  applyCommand,
+  advance,
+  type Order,
+} from "../src/game/engine";
 import {
   workflowAlerts,
   mergeWorkflowAlerts,
@@ -45,6 +50,8 @@ test("manual QC yields one warehouse notification only after successful inspecti
     id: item.id,
     checks: Array(6).fill(true),
   });
+  assert.deepEqual(workflowAlerts(received, checked), []);
+  advance(checked, 12);
   assert.equal(checked.inventory.at(-1)!.location, "Gudang");
   assert.deepEqual(workflowAlerts(received, checked), [
     { kind: "qc", ids: [item.id] },
@@ -63,6 +70,7 @@ test("a newly received and inspected item in the same staff update is not missed
     id: next.inventory.at(-1)!.id,
     checks: Array(6).fill(true),
   });
+  advance(next, 12);
   assert.deepEqual(
     workflowAlerts(before, next).map((a) => a.kind),
     ["arrival", "qc"],

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NoticeLayer from "./NoticeLayer";
 import {
   Guitar,
   Package,
@@ -70,20 +71,21 @@ export default function GameHUD() {
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
   const [notice, setNotice] = useState("");
-  const previousNotice = useRef(game.notifications[0]);
+  const noticeSignature = JSON.stringify(game.notifications);
+  const latestNotice = game.notifications[0];
+  const previousNotice = useRef(noticeSignature);
   useEffect(() => {
     const update = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
   useEffect(() => {
-    const latest = game.notifications[0];
-    if (!latest || latest === previousNotice.current) return;
-    previousNotice.current = latest;
-    setNotice(latest);
+    if (!latestNotice || noticeSignature === previousNotice.current) return;
+    previousNotice.current = noticeSignature;
+    setNotice(latestNotice);
     const timer = setTimeout(() => setNotice(""), 6500);
     return () => clearTimeout(timer);
-  }, [game.notifications[0]]);
+  }, [noticeSignature, latestNotice]);
   useEffect(() => {
     if (!saved) return;
     const timer = setTimeout(() => setSaved(false), 2500);
@@ -162,9 +164,7 @@ export default function GameHUD() {
           </button>
         </header>
         {notice ? (
-          <div className="mobile-message" role="status">
-            {notice}
-          </div>
+          <NoticeLayer mobile>{notice}</NoticeLayer>
         ) : (
           game.tutorial < 5 && (
             <button
@@ -373,7 +373,7 @@ export default function GameHUD() {
         )}
       </div>
       {(notice || saved || fullscreenError) && (
-        <div className="game-notice" role="status">
+        <NoticeLayer>
           {fullscreenError || (saved ? "Progres toko tersimpan" : notice)}
           {fullscreenError && (
             <button
@@ -383,7 +383,7 @@ export default function GameHUD() {
               ×
             </button>
           )}
-        </div>
+        </NoticeLayer>
       )}
       <div className="hud-bottom-center">
         {!game.open && (

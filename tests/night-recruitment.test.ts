@@ -98,6 +98,8 @@ test("new QC recruits automate their role and remain employed with the same wage
   advance(s, 31);
   s = applyCommand(s, { type: "receive", id: s.orders[0].id });
   advance(s, 1);
+  assert.equal(s.inventory.at(-1)!.checked, false);
+  advance(s, 12);
   assert.equal(s.inventory.at(-1)!.checked, true);
   s = applyCommand(s, { type: "closeStore" });
   assert.equal(s.employees[0].id, person.id);

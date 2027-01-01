@@ -21,6 +21,7 @@ import {
   displayLayout,
 } from "@/game/business";
 import { catalog } from "@/game/catalog";
+import { QC_SECONDS } from "@/game/engine";
 import { guitarDisplay } from "@/game/guitar-display";
 import { createLabelProjector } from "./scene-label";
 import TouchControls, { type Stick } from "./TouchControls";
@@ -179,6 +180,8 @@ function Person({
   employee = false,
   maya = false,
   leaving = false,
+  facing = 0,
+  working = false,
   index = 0,
   labels,
   labelId,
@@ -192,6 +195,8 @@ function Person({
   employee?: boolean;
   maya?: boolean;
   leaving?: boolean;
+  facing?: number;
+  working?: boolean;
   index?: number;
   labels?: Labels;
   labelId?: string;
@@ -351,13 +356,24 @@ function Person({
         : 0;
       right.current.rotation.x = -left.current.rotation.x;
       if (armL.current && armR.current) {
-        armL.current.rotation.x = right.current.rotation.x * 0.8;
-        armR.current.rotation.x = left.current.rotation.x * 0.8;
+        armL.current.rotation.x =
+          working && !paused
+            ? -0.65 + Math.sin(clock.elapsedTime * 4) * 0.08
+            : right.current.rotation.x * 0.8;
+        armR.current.rotation.x =
+          working && !paused
+            ? -0.58 - Math.sin(clock.elapsedTime * 4) * 0.08
+            : left.current.rotation.x * 0.8;
       }
     }
   });
   return (
-    <group ref={group} position={position} userData={{ moving: true }}>
+    <group
+      ref={group}
+      position={position}
+      rotation={employee && !route ? [0, facing, 0] : undefined}
+      userData={{ moving: true }}
+    >
       <SoftShadow width={1.05} depth={0.85} opacity={0.42} y={0.03} />
       <group position={[0, -0.0775, 0]}>
         <CharacterBox
@@ -580,6 +596,40 @@ function PedalCase({
   );
 }
 
+function QCDeskMarker({ remaining }: { remaining?: number }) {
+  const progress =
+    remaining === undefined ? 1 : (QC_SECONDS - remaining) / QC_SECONDS;
+  return (
+    <group
+      position={[5.02, 1.14, -2.35]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      userData={{ excludeFromReflection: true }}
+    >
+      <mesh>
+        <circleGeometry args={[0.19, 24]} />
+        <meshBasicMaterial color="#344b38" toneMapped={false} />
+      </mesh>
+      <mesh position={[-0.055, -0.025, 0.008]} rotation={[0, 0, 0.65]}>
+        <planeGeometry args={[0.045, 0.11]} />
+        <meshBasicMaterial color="#edf2d2" toneMapped={false} />
+      </mesh>
+      <mesh position={[0.025, 0.015, 0.009]} rotation={[0, 0, -0.65]}>
+        <planeGeometry args={[0.045, 0.21]} />
+        <meshBasicMaterial color="#edf2d2" toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, 0.01]} rotation={[0, 0, Math.PI / 2]}>
+        <ringGeometry
+          args={[0.205, 0.24, 32, 1, 0, Math.max(0.04, progress * Math.PI * 2)]}
+        />
+        <meshBasicMaterial
+          color={remaining === undefined ? "#a5b777" : "#e8c86e"}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function Room({
   labels,
   setNear,
@@ -617,6 +667,9 @@ function Room({
   const { extra, stages } = premises(game);
   const baked = useGame((s) => s.lighting.baked);
   const { guitars, accessories, table, cabinet } = displayLayout(game);
+  const qcItem =
+    game.inventory.find((i) => i.id === game.qcJob?.itemId) ??
+    game.inventory.find((i) => !i.checked);
   const guitarSlots = guitarDisplay(game);
   // Fit legacy saves with more than six pedals without losing stock.
   const columns = Math.max(3, Math.ceil(Math.sqrt(table.length * 1.5)));
@@ -852,16 +905,15 @@ function Room({
         c={palette.top}
         surface="ceramic"
       />
-      <Instrument
-        product={
-          catalog.find(
-            (p) => p.id === game.inventory.find((i) => !i.checked)?.productId,
-          ) ?? catalog[2]
-        }
-        position={[4.3, 1.2, -2.7]}
-        rotation={[-Math.PI / 2, 0, Math.PI / 2]}
-        scale={0.65}
-      />
+      {qcItem && (
+        <Instrument
+          product={catalog.find((p) => p.id === qcItem.productId)!}
+          position={[4.3, 1.2, -2.7]}
+          rotation={[-Math.PI / 2, 0, Math.PI / 2]}
+          scale={0.65}
+        />
+      )}
+      <QCDeskMarker remaining={game.qcJob?.remaining} />
       <Box p={[4.3, 0.55, -4.1]} s={[1.8, 1, 0.45]} c="#a3977c" />
       {guitarSlots.base.slice(0, 4).map(
         (item, i) =>
@@ -953,7 +1005,10 @@ function Room({
             key={p.id}
             employee
             maya={p.id === "finance-maya"}
-            route={routes[p.roleKey]}
+            route={p.roleKey === "quality" ? undefined : routes[p.roleKey]}
+            position={p.roleKey === "quality" ? [4.3, 0, -1.7] : undefined}
+            facing={p.roleKey === "quality" ? Math.PI : 0}
+            working={p.roleKey === "quality" && game.qcJob?.workerId === p.id}
             color={p.roleKey === "finance" ? "#455978" : appearance.color}
           />
         ))}
@@ -1355,6 +1410,7 @@ export default function StoreScene() {
   const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
   const { extra, front } = floorSize(stages);
   const bloom = useGame((s) => s.bloom);
+  const qcJob = useGame((s) => s.game?.qcJob);
   const lighting = useGame((s) => s.lighting);
   const accent = useGame((s) => s.game?.appearance.color ?? "#69755b");
   const bounceColor = useMemo(
@@ -1368,6 +1424,9 @@ export default function StoreScene() {
       ? [
           s.game.appearance.color,
           s.game.appearance.style,
+          s.game.qcJob?.itemId ??
+            s.game.inventory.find((i) => !i.checked)?.id ??
+            "qc-empty",
           ...s.game.appearance.placedDecorations,
           ...s.game.upgrades,
           ...s.game.inventory
@@ -1530,9 +1589,21 @@ export default function StoreScene() {
             className="scene-anchor"
             key={station.id}
             ref={anchor(station.id)}
+            data-qc-desk={
+              station.id === "qc" ? (qcJob ? "active" : "idle") : undefined
+            }
+            data-qc-worker={
+              station.id === "qc" && qcJob
+                ? (qcJob.workerId ?? "player")
+                : undefined
+            }
           >
             <Hotspot
-              label={station.label}
+              label={
+                station.id === "qc" && qcJob
+                  ? `QC · ${Math.ceil(qcJob.remaining)} dtk`
+                  : station.label
+              }
               icon={station.icon}
               panel={station.id}
             />

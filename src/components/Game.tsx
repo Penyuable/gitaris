@@ -25,10 +25,17 @@ import {
   stockCost,
   equipment,
   pedalCabinet,
+  candidates,
 } from "@/game/business";
 import { useGame, type Panel } from "@/stores/game";
 import { catalog, suppliers, type Product } from "@/game/catalog";
-import { money, pricing, type Item, type Customer } from "@/game/engine";
+import {
+  money,
+  pricing,
+  QC_SECONDS,
+  type Item,
+  type Customer,
+} from "@/game/engine";
 import DeviceLink from "./DeviceLink";
 import { useMobile } from "./useMobile";
 import GameHUD, { gameShortcuts, MobileMenu } from "./GameHUD";
@@ -586,16 +593,46 @@ function Panels({ panel }: { panel: Panel }) {
     );
   if (panel === "qc") {
     const pending = game.inventory.filter((i) => !i.checked);
-    const item = pending.find((i) => i.id === selected) || pending[0];
+    const item =
+      pending.find((i) => i.id === (game.qcJob?.itemId ?? selected)) ||
+      pending[0];
     const category = catalog.find((p) => p.id === item?.productId)?.category;
     return (
       <>
         <p className="muted">
           Kualitas baik dimulai dari pemeriksaan yang teliti. Periksa setiap
-          bagian sebelum menerima produk.
+          bagian, lalu mulai pemeriksaan selama {QC_SECONDS} detik bermain.
+          Hasil dan XP diberikan saat timer selesai.
         </p>
         {!item ? (
           <Empty text="Semua barang sudah diperiksa. Terima paket baru untuk memulai QC." />
+        ) : game.qcJob ? (
+          <div className="qc-running" data-qc-running={game.qcJob.itemId}>
+            <ProductArt
+              product={catalog.find((p) => p.id === item.productId)!}
+            />
+            <CheckCheck size={28} />
+            <h3>QC berlangsung · {Math.ceil(game.qcJob.remaining)} detik</h3>
+            <progress
+              aria-label="Progres pemeriksaan QC"
+              max={QC_SECONDS}
+              value={QC_SECONDS - game.qcJob.remaining}
+            />
+            <p>
+              Pemeriksa:{" "}
+              {game.qcJob.workerId
+                ? (candidates.find((p) => p.id === game.qcJob?.workerId)
+                    ?.name ?? "Karyawan QC")
+                : "Kamu"}
+            </p>
+            <small className="muted">
+              Kamu bisa menutup panel. Pemeriksaan tetap berjalan; menu Jeda
+              menghentikan waktunya.
+            </small>
+            <button className="outline-button" onClick={() => setPanel(null)}>
+              Lihat meja QC
+            </button>
+          </div>
         ) : (
           <>
             <select
@@ -670,12 +707,9 @@ function Panels({ panel }: { panel: Panel }) {
             <button
               className="primary"
               disabled={busy || !checks.every(Boolean)}
-              onClick={async () => {
-                await send({ type: "qc", id: item.id, checks });
-                setChecks(Array(6).fill(false));
-              }}
+              onClick={() => void send({ type: "qc", id: item.id, checks })}
             >
-              <CheckCheck size={17} /> Selesaikan pemeriksaan · +15 XP
+              <CheckCheck size={17} /> Mulai pemeriksaan · {QC_SECONDS} detik
             </button>
           </>
         )}

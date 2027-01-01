@@ -84,7 +84,21 @@ const qc = await command({
   checks: Array(6).fill(true),
 });
 assert.equal(qc.status, 200);
-if (qc.state.inventory.find((i) => i.id === unit.id).defective) {
+assert.equal(qc.state.inventory.find((i) => i.id === unit.id).checked, false);
+let qcState = qc.state;
+const qcStarted = Date.now();
+while (
+  !qcState.inventory.find((i) => i.id === unit.id).checked &&
+  Date.now() - qcStarted < 20000
+) {
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  const tick = await command({ type: "tick" });
+  assert.equal(tick.status, 200);
+  qcState = tick.state;
+}
+assert.equal(qcState.inventory.find((i) => i.id === unit.id).checked, true);
+assert.ok(Date.now() - qcStarted >= 9500, "server must enforce QC duration");
+if (qcState.inventory.find((i) => i.id === unit.id).defective) {
   assert.equal((await command({ type: "repair", id: unit.id })).status, 200);
 }
 assert.equal(

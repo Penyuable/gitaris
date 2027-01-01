@@ -53,15 +53,25 @@ try {
       },
     ];
     let arrive = false;
+    let lastTick = Date.now();
     await page.route("**/api/game", (r) => {
       if (r.request().method() === "POST") {
         const command = r.request().postDataJSON();
+        if (command.type === "tick") {
+          const now = Date.now();
+          command.minutes = Math.min(
+            2,
+            ((now - lastTick) / 1000) * engine.BALANCE.gameMinutesPerSecond,
+          );
+          lastTick = now;
+        }
         if (command.type === "tick" && arrive) {
           state.orders[0].status = "Tiba";
           arrive = false;
         }
         state = engine.applyCommand(state, command);
-      }
+        if (command.type === "qc") lastTick = Date.now();
+      } else lastTick = Date.now();
       return r.fulfill({
         json: { state, commandToken: "test", mode: "local" },
       });
@@ -105,8 +115,36 @@ try {
     await page
       .getByRole("button", { name: "Centang semua box", exact: true })
       .click();
-    await page.getByRole("button", { name: /Selesaikan pemeriksaan/ }).click();
+    const began = Date.now();
+    await page.getByRole("button", { name: /Mulai pemeriksaan/ }).click();
+    await page.locator("[data-qc-running]").waitFor();
+    assert.equal(state.inventory.at(-1).checked, false);
+    await page
+      .getByRole("button", { name: "Lihat meja QC", exact: true })
+      .click();
+    await page.locator('[data-qc-desk="active"]').waitFor();
+    if (mobile)
+      await page.getByRole("button", { name: "Jeda", exact: true }).click();
+    else await page.keyboard.press("Escape");
+    await page.locator('[data-panel="pause"]').waitFor();
+    await page.waitForTimeout(250);
+    const paused = state.qcJob.remaining;
+    await page.waitForTimeout(1000);
+    assert.equal(state.qcJob.remaining, paused, "QC must pause with the game");
+    await page
+      .getByRole("button", { name: "Lanjut bermain", exact: true })
+      .click();
     await page.locator('[data-workflow="qc"]').waitFor();
+    assert.ok(Date.now() - began >= 10000, "QC must not finish instantly");
+    const notice = page.locator("[data-top-notice]");
+    await notice.waitFor();
+    assert.equal(
+      await notice.evaluate((el) => el.parentElement === document.body),
+      true,
+    );
+    assert.ok(
+      Number(await notice.evaluate((el) => getComputedStyle(el).zIndex)) > 100,
+    );
     await assertCentered();
     assert.equal(await page.getByRole("dialog").count(), 1);
     if (process.env.SHOTS)

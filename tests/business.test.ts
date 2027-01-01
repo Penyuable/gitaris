@@ -50,6 +50,9 @@ test("staff handles delivery, QC and offers, leaving checkout to the player", ()
   });
   advance(s, 31);
   assert.equal(s.orders[0].status, "Diterima");
+  assert.equal(s.inventory[2].checked, false);
+  assert.equal(s.qcJob?.workerId, "quality");
+  advance(s, 12);
   assert.equal(s.inventory[2].checked, true);
   assert.equal(s.customers[0].state, "Negotiate");
   assert.equal(s.customers[0].patience, 125);

@@ -10,6 +10,7 @@ import {
   dailyCandidates,
   scheduledRole,
   onDutyRole,
+  onDuty,
   activeFinance,
   stockCost,
   wage,
@@ -31,11 +32,18 @@ import { validateSkyMode } from "./night";
 export const BALANCE = {
   startingCash: 25000000,
   daySeconds: 1200,
+  gameMinutesPerSecond: 1.2,
   ...baseCapacity,
   xpPerLevel: 150,
   morningMinute: 480,
   closingMinute: 1260,
 };
+export const QC_SECONDS = 10;
+export interface QCJob {
+  itemId: string;
+  remaining: number;
+  workerId?: string;
+}
 export type Location = "QC" | "Gudang" | "Display" | "Rusak" | "Online";
 export interface Item {
   fixture?: "table" | "cabinet";
@@ -88,6 +96,7 @@ export interface Ledger {
   kind: "sale" | "purchase" | "expense" | "refund";
 }
 export interface State {
+  qcJob?: QCJob;
   version: 1;
   revision: number;
   cash: number;
@@ -271,6 +280,33 @@ function inspect(s: State, i: Item) {
         : "QC selesai. Kondisi Excellent!",
   );
 }
+function startQC(s: State, item: Item, workerId?: string) {
+  if (s.qcJob)
+    throw Error("Meja QC sedang digunakan. Tunggu pemeriksaan selesai.");
+  s.qcJob = {
+    itemId: item.id,
+    remaining: QC_SECONDS,
+    ...(workerId ? { workerId } : {}),
+  };
+  const product = catalog.find((p) => p.id === item.productId)!;
+  note(s, `QC ${product.name} dimulai. Tunggu ${QC_SECONDS} detik bermain.`);
+}
+function advanceQC(s: State, seconds: number) {
+  const job = s.qcJob;
+  if (!job) return;
+  const item = s.inventory.find(
+    (i) => i.id === job.itemId && i.location === "QC" && !i.checked,
+  );
+  if (!item || (job.workerId && !onDuty(s, job.workerId))) {
+    delete s.qcJob;
+    return;
+  }
+  job.remaining = Math.max(0, job.remaining - seconds);
+  if (job.remaining <= 0.000001) {
+    inspect(s, item);
+    delete s.qcJob;
+  }
+}
 function offer(c: Customer, i: Item) {
   c.itemId = i.id;
   c.productId = i.productId;
@@ -344,6 +380,7 @@ function endDay(s: State) {
     .filter((l) => l.kind === "sale" && Math.floor(l.minute / 1440) === day)
     .reduce((a, l) => a + l.amount, 0);
   s.open = false;
+  if (s.qcJob?.workerId) delete s.qcJob;
   s.customers = [];
   s.visitors = 0;
   s.minute = (day + 1) * 1440 + BALANCE.morningMinute;
@@ -380,6 +417,11 @@ function openStore(s: State) {
   note(s, "Toko dibuka. Selamat menjalankan hari baru!");
 }
 export function advance(s: State, minutes: number) {
+  minutes = Math.max(0, Number.isFinite(minutes) ? minutes : 0);
+  const qcMinutes = s.qcJob?.workerId
+    ? Math.min(minutes, Math.max(0, BALANCE.closingMinute - (s.minute % 1440)))
+    : minutes;
+  advanceQC(s, qcMinutes / BALANCE.gameMinutesPerSecond);
   // The morning is preparation time; only opening the shop starts the clock.
   if (!s.open) return;
   s.minute += minutes;
@@ -392,9 +434,12 @@ export function advance(s: State, minutes: number) {
     const order = s.orders.find((o) => o.status === "Tiba");
     if (order) receive(s, order);
   }
-  if (onDutyRole(s, "quality")) {
+  if (!s.qcJob && onDutyRole(s, "quality")) {
     const item = s.inventory.find((i) => i.location === "QC" && !i.checked);
-    if (item) inspect(s, item);
+    const worker = candidates.find(
+      (p) => p.roleKey === "quality" && onDuty(s, p.id),
+    );
+    if (item && worker) startQC(s, item, worker.id);
   }
   for (const item of s.inventory) {
     const listing = item.listing;
@@ -580,7 +625,7 @@ export function applyCommand(previous: State, command: Command): State {
         !command.checks.every((x) => x === true)
       )
         throw Error("Selesaikan semua pemeriksaan.");
-      inspect(s, i);
+      startQC(s, i);
       break;
     }
     case "repair": {
@@ -874,6 +919,7 @@ export function applyCommand(previous: State, command: Command): State {
     default:
       throw Error("Perintah tidak dikenal.");
   }
+  if (s.qcJob?.workerId && !onDuty(s, s.qcJob.workerId)) delete s.qcJob;
   s.revision++;
   return s;
 }

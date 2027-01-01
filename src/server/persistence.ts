@@ -5,6 +5,7 @@ import {
   applyCommand,
   initialState,
   migrateState,
+  BALANCE,
   type State,
   type Command,
 } from "@/game/engine";
@@ -99,10 +100,14 @@ export async function gameRequest(id: string, command?: Command) {
         ticks.set(id, now);
         command = {
           type: "tick",
-          minutes: Math.min(2, ((now - last) / 1000) * 1.2),
+          minutes: Math.min(
+            2,
+            ((now - last) / 1000) * BALANCE.gameMinutesPerSecond,
+          ),
         };
       }
       state = applyCommand(state, command);
+      if (command.type === "qc" && state.qcJob) ticks.set(id, Date.now());
       await persist(id, state);
     } else {
       ticks.set(id, Date.now());

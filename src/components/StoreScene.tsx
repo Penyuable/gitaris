@@ -52,6 +52,7 @@ import {
   visitorRoutes,
   startWalk,
   walk,
+  customerExit,
   type Route,
 } from "@/game/patrol";
 import { Instrument } from "./Instrument";
@@ -177,6 +178,7 @@ function Person({
   player = false,
   employee = false,
   maya = false,
+  leaving = false,
   index = 0,
   labels,
   labelId,
@@ -189,6 +191,7 @@ function Person({
   player?: boolean;
   employee?: boolean;
   maya?: boolean;
+  leaving?: boolean;
   index?: number;
   labels?: Labels;
   labelId?: string;
@@ -210,6 +213,7 @@ function Person({
       : null,
   );
   const keys = useRef(new Set<string>());
+  const exitPath = useRef<Route | null>(null);
   const pos = useRef(new THREE.Vector3(...position));
   const near = useRef("");
   const project = useMemo(createLabelProjector, []);
@@ -316,7 +320,18 @@ function Person({
       if (camera.userData.follow) camera.lookAt(target.current);
     } else if (patrol) {
       const { walker, path, speed } = patrol;
-      if (!paused && !panel) moving = walk(walker, path, dt, speed);
+      if (leaving && !exitPath.current) {
+        exitPath.current = customerExit(walker.x, walker.z, front);
+        walker.target = 1;
+        walker.wait = 0;
+      }
+      if (!paused && !panel)
+        moving = walk(
+          walker,
+          exitPath.current ?? path,
+          dt,
+          leaving ? speed * 1.35 : speed,
+        );
       group.current.position.set(walker.x, 0, walker.z);
       group.current.rotation.y = walker.yaw;
     }
@@ -1103,6 +1118,7 @@ function Room({
           key={c.id}
           labels={labels}
           labelId={c.id}
+          leaving={c.state === "Leave"}
           route={visitorRoutes[c.aisle ?? i]}
           index={i}
           color={["#7f9d94", "#ad7d65", "#8891a4"][(c.aisle ?? i) % 3]}
@@ -1257,7 +1273,7 @@ function Framing({
   useEffect(() => {
     const ratio = size.width / size.height;
     const base = mobile ? Math.min(ratio > 1.35 ? 0.78 : 1, ratio * 1.05) : 1;
-    camera.zoom = (base * 14) / (14 + extra + front * 0.78);
+    camera.zoom = (base * (mobile ? 13.3 : 12.6)) / (14 + extra + front * 0.78);
     camera.updateProjectionMatrix();
   }, [camera, size.width, size.height, mobile, extra, front]);
   return null;
@@ -1524,11 +1540,22 @@ export default function StoreScene() {
         ))}
         {customers?.map((c) => (
           <div className="scene-anchor" key={c.id} ref={anchor(c.id)}>
-            <Hotspot
-              label={c.seller ? c.name + " · Jual barang" : c.name}
-              icon="···"
-              panel="customers"
-            />
+            {c.speech ? (
+              <div
+                className="customer-world-bubble"
+                role="status"
+                data-customer-speech={c.id}
+              >
+                <small>{c.name}</small>
+                <span>{c.speech}</span>
+              </div>
+            ) : (
+              <Hotspot
+                label={c.seller ? c.name + " · Jual barang" : c.name}
+                icon="···"
+                panel="customers"
+              />
+            )}
           </div>
         ))}
         <div className="scene-anchor player-label" ref={anchor("player")}>

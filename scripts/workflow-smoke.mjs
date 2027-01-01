@@ -92,7 +92,19 @@ try {
     } else await page.keyboard.press("4");
     const checks = page.locator('.qc-checks input[type="checkbox"]');
     await checks.first().waitFor();
-    for (let i = 0; i < 6; i++) await checks.nth(i).check();
+    await page
+      .getByRole("button", { name: "Centang semua box", exact: true })
+      .click();
+    for (let i = 0; i < 6; i++)
+      assert.equal(await checks.nth(i).isChecked(), true);
+    await page
+      .getByRole("button", { name: "Hapus semua centang", exact: true })
+      .click();
+    for (let i = 0; i < 6; i++)
+      assert.equal(await checks.nth(i).isChecked(), false);
+    await page
+      .getByRole("button", { name: "Centang semua box", exact: true })
+      .click();
     await page.getByRole("button", { name: /Selesaikan pemeriksaan/ }).click();
     await page.locator('[data-workflow="qc"]').waitFor();
     await assertCentered();

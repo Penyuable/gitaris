@@ -3089,3 +3089,8 @@ body {
 .lighting-capabilities dl { display: grid; gap: 14px; margin-top: 16px; }
 .lighting-capabilities dt { font-weight: 600; }
 .lighting-capabilities dd { margin: 4px 0 0; color: #6b7c61; line-height: 1.6; }
+
+.qc-select-all { margin: 12px 0; }
+.customer-world-bubble { position: relative; display: grid; gap: 5px; max-width: min(245px, 65vw); padding: 13px 16px; background: #fffcefef; border: 1px solid #c2cbac; border-radius: 14px; color: #304433; box-shadow: 0 7px 22px #13291c33; font-size: 13px; line-height: 1.5; pointer-events: none; text-align: left; }
+.customer-world-bubble small { color: #6a7c57; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.customer-world-bubble::after { content: ''; position: absolute; bottom: -6px; left: calc(50% - 5px); width: 10px; height: 10px; background: #fffcef; border-right: 1px solid #c2cbac; border-bottom: 1px solid #c2cbac; transform: rotate(45deg); }

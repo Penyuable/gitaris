@@ -101,6 +101,16 @@ export function startWalk(route: Route) {
     stride: 0,
   };
 }
+
+export function customerExit(x: number, z: number, front: number): Route {
+  const route: [number, number, number?, number?][] = [[x, z]];
+  if (z < 0.7) {
+    if (x > 1.5) route.push([1.9, -1.7]);
+    route.push([-1.35, Math.min(z, -1.7)]);
+  } else route.push([-1.35, z]);
+  route.push([-1.35, Math.max(1.8, z)], [-1.35, 4.65 + front, 60, 0]);
+  return route;
+}
 export function walk(
   w: ReturnType<typeof startWalk>,
   route: Route,

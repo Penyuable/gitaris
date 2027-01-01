@@ -20,6 +20,7 @@ import {
   type Employee,
 } from "./business";
 import { catalog, suppliers } from "./catalog";
+import { customerComplaint } from "./customer-speech";
 import {
   defaultAppearance,
   validateAppearance,
@@ -63,6 +64,9 @@ export interface Order {
   defective: boolean;
 }
 export interface Customer {
+  itemId?: string;
+  speech?: string;
+  leaveAt?: number;
   aisle?: number;
   id: string;
   name: string;
@@ -268,6 +272,7 @@ function inspect(s: State, i: Item) {
   );
 }
 function offer(c: Customer, i: Item) {
+  c.itemId = i.id;
   c.productId = i.productId;
   c.state = "Negotiate";
   c.offer = Math.min(
@@ -275,6 +280,54 @@ function offer(c: Customer, i: Item) {
     Math.round((i.price * (c.type === "Pemburu diskon" ? 0.9 : 0.96)) / 1000) *
       1000,
   );
+}
+function retailStock(s: State) {
+  return s.inventory.filter(
+    (i) => i.location === "Display" && i.checked && !i.defective && !i.listing,
+  );
+}
+function buyerItem(s: State, c: Customer) {
+  return retailStock(s).find((i) =>
+    c.itemId
+      ? i.id === c.itemId
+      : c.productId
+        ? i.productId === c.productId
+        : true,
+  );
+}
+function leaveBuyer(
+  s: State,
+  c: Customer,
+  reason: "empty" | "unavailable" | "budget",
+) {
+  c.state = "Leave";
+  c.speech = customerComplaint(
+    reason,
+    rng(s),
+    catalog.find((p) => p.id === c.productId)?.name,
+  );
+  c.leaveAt = s.minute + 8;
+  delete c.offer;
+  note(s, `${c.name}: ${c.speech}`);
+}
+function checkBuyer(s: State, c: Customer) {
+  if (c.seller || c.state === "Leave") return false;
+  const item = buyerItem(s, c);
+  if (!item) {
+    leaveBuyer(s, c, retailStock(s).length ? "unavailable" : "empty");
+    return false;
+  }
+  const product = catalog.find((p) => p.id === item.productId)!;
+  if (
+    c.state === "Browse" &&
+    item.price > product.marketPrice &&
+    item.price > c.budget
+  ) {
+    c.productId = item.productId;
+    leaveBuyer(s, c, "budget");
+    return false;
+  }
+  return true;
 }
 function deliverOrders(s: State) {
   s.orders.forEach((o) => {
@@ -354,6 +407,8 @@ export function advance(s: State, minutes: number) {
     note(s, `Tokopaedi · Tawaran ${money(listing.bid)} untuk ${p.name}.`);
   }
   s.customers = s.customers.filter((c) => {
+    if (c.state === "Leave")
+      return s.minute < (c.leaveAt ?? c.arrived + c.patience);
     if (s.minute - c.arrived > c.patience) {
       note(s, `${c.name} pergi. Waktu menunggu sudah habis.`);
       return false;
@@ -364,7 +419,7 @@ export function advance(s: State, minutes: number) {
   if (s.open && s.minute >= s.nextCustomer && s.customers.length < seats) {
     const n = s.visitors++;
     const types = ["Pemula", "Pemburu diskon", "Musisi band"];
-    const stock = s.inventory.filter((i) => i.location === "Display");
+    const stock = retailStock(s);
     const buyerIndex = (n - Math.floor((n + 1) / 3)) % types.length;
     const selling = n % 3 === 1;
     const used = selling ? catalog[Math.floor(rng(s) * catalog.length)] : null;
@@ -402,13 +457,11 @@ export function advance(s: State, minutes: number) {
         : "Pelanggan baru sedang melihat koleksimu.",
     );
   }
+  for (const customer of s.customers) checkBuyer(s, customer);
   if (onDutyRole(s, "sales")) {
     for (const c of s.customers) {
       if (c.seller || c.state !== "Browse") continue;
-      const i =
-        s.inventory.find(
-          (i) => i.location === "Display" && i.productId === c.productId,
-        ) ?? s.inventory.find((i) => i.location === "Display");
+      const i = buyerItem(s, c);
       if (i) {
         offer(c, i);
         c.patience += 30;
@@ -696,15 +749,10 @@ export function applyCommand(previous: State, command: Command): State {
     }
     case "offer": {
       const c = s.customers.find((c) => c.id === command.id);
-      if (!c || c.seller) throw Error("Pelanggan telah pergi.");
-      const i =
-        s.inventory.find(
-          (i) => i.location === "Display" && i.productId === c.productId,
-        ) || s.inventory.find((i) => i.location === "Display");
-      if (!i) {
-        note(s, `${c.name}: Belum ada barang di display, Kak.`);
-        break;
-      }
+      if (!c || c.seller || c.state === "Leave")
+        throw Error("Pelanggan telah pergi.");
+      if (!checkBuyer(s, c)) break;
+      const i = buyerItem(s, c)!;
       offer(c, i);
       break;
     }
@@ -712,26 +760,17 @@ export function applyCommand(previous: State, command: Command): State {
       const c = s.customers.find((c) => c.id === command.id);
       if (!c || c.state !== "Negotiate" || !c.offer)
         throw Error("Belum ada tawaran aktif.");
-      const i = s.inventory.find(
-        (i) => i.productId === c.productId && i.location === "Display",
-      );
-      if (!i) throw Error("Produk tidak lagi tersedia.");
-      const p = catalog.find((p) => p.id === i.productId)!;
-      const price = command.fullPrice ? i.price : c.offer;
-      const interest =
-        0.35 * (price <= c.budget ? 1 : 0) +
-        0.25 +
-        0.15 * Math.min(1, p.marketPrice / price) +
-        0.1 +
-        (0.1 * s.reputation) / 100 +
-        0.05;
-      const succeeds =
-        price <= c.budget && price <= p.marketPrice * 1.3 && rng(s) < interest;
-      if (succeeds) {
-        completeSale(s, i, price, c.name);
-      } else {
-        note(s, `${c.name}: Saya pikir-pikir dulu ya, Kak. Penjualan batal.`);
+      const i = buyerItem(s, c);
+      if (!i) {
+        leaveBuyer(s, c, "unavailable");
+        break;
       }
+      const price = command.fullPrice === true ? i.price : c.offer;
+      if (price > c.budget) {
+        leaveBuyer(s, c, "budget");
+        break;
+      }
+      completeSale(s, i, price, c.name);
       s.customers = s.customers.filter((x) => x.id !== c.id);
       break;
     }

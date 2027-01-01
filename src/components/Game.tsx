@@ -612,6 +612,16 @@ function Panels({ panel }: { panel: Panel }) {
                 </option>
               ))}
             </select>
+            <button
+              className="outline-button qc-select-all"
+              disabled={busy}
+              onClick={() => setChecks(Array(6).fill(!checks.every(Boolean)))}
+            >
+              <CheckCheck size={16} />{" "}
+              {checks.every(Boolean)
+                ? "Hapus semua centang"
+                : "Centang semua box"}
+            </button>
             <div className="qc-layout">
               <ProductArt
                 product={catalog.find((p) => p.id === item.productId)!}
@@ -679,9 +689,9 @@ function Panels({ panel }: { panel: Panel }) {
     return (
       <>
         <p className="muted">
-          Sapa pelanggan, dengarkan kebutuhannya, lalu proses tawaran di kasir.
-          Pembeli melihat display. Untuk barang bekas, ajukan tawaran dulu
-          sebelum membeli.
+          Harga pasar hanya acuan. Harga penuh diterima jika stok tersedia dan
+          budget pelanggan cukup. Pembeli melihat display. Untuk barang bekas,
+          ajukan tawaran dulu sebelum membeli.
         </p>
         {!game.customers.length ? (
           <Empty text="Belum ada pelanggan. Buka toko, pajang produk, dan tunggu sebentar." />
@@ -716,11 +726,14 @@ function Panels({ panel }: { panel: Panel }) {
                   </span>
                 </div>
                 <div className="chat-bubble">
-                  {c.state === "Browse"
-                    ? `Halo, Kak! ${p ? `Boleh lihat ${p.name}?` : "Ada rekomendasi gitar untuk saya?"} Lagi cari yang enak buat latihan.`
-                    : `Saya suka ${p?.name}. Kalau ${money(c.offer!)} boleh, Kak?`}
+                  {c.speech ??
+                    (c.state === "Browse"
+                      ? `Halo, Kak! ${p ? `Boleh lihat ${p.name}?` : "Ada rekomendasi gitar untuk saya?"} Lagi cari yang enak buat latihan.`
+                      : `Saya suka ${p?.name}. Kalau ${money(c.offer!)} boleh, Kak?`)}
                 </div>
-                {c.state === "Browse" ? (
+                {c.state === "Leave" ? (
+                  <p className="muted">Sedang meninggalkan toko…</p>
+                ) : c.state === "Browse" ? (
                   <button
                     className="primary"
                     disabled={busy}
@@ -1399,12 +1412,9 @@ function InventoryRow({
                   </button>
                 )}
                 <span className="muted">
-                  Minat pelanggan:{" "}
-                  {Number(price) > p.marketPrice * 1.3
-                    ? "Rendah"
-                    : Number(price) > p.marketPrice
-                      ? "Sedang"
-                      : "Tinggi"}
+                  {Number(price) > p.marketPrice
+                    ? "Di atas acuan pasar · pembeli menyesuaikan budget"
+                    : "Harga jual bebas · pasar hanya acuan"}
                 </span>
               </div>
             </>

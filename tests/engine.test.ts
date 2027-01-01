@@ -77,7 +77,7 @@ test("sale is atomic and cannot be replayed", () => {
   assert.throws(() => applyCommand(s, { type: "sale", id: "c1" }));
   assert.deepEqual(s, snapshot);
 });
-test("customer can refuse overpriced sale without money or inventory mutation", () => {
+test("an affordable full-price sale is not capped by the market reference", () => {
   let s = initialState();
   s.inventory[0].price = 10000000;
   s.customers = [
@@ -93,10 +93,10 @@ test("customer can refuse overpriced sale without money or inventory mutation", 
       offer: 9500000,
     },
   ];
-  s = applyCommand(s, { type: "sale", id: "c1" });
-  assert.equal(s.cash, 25000000);
-  assert.equal(s.inventory.length, 2);
-  assert.equal(s.sales, 0);
+  s = applyCommand(s, { type: "sale", id: "c1", fullPrice: true });
+  assert.equal(s.cash, 35000000);
+  assert.equal(s.inventory.length, 1);
+  assert.equal(s.sales, 1);
   assert.equal(s.customers.length, 0);
 });
 test("warehouse stock is unavailable for customer offers", () => {
@@ -114,7 +114,9 @@ test("warehouse stock is unavailable for customer offers", () => {
     },
   ];
   const next = applyCommand(s, { type: "offer", id: "c" });
-  assert.equal(next.customers[0].state, "Browse");
+  assert.equal(next.customers[0].state, "Leave");
+  assert.ok(next.customers[0].speech);
+  assert.equal(next.sales, 0);
 });
 test("capacity, malformed prices, and level requirements are enforced", () => {
   const s = initialState();

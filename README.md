@@ -86,6 +86,10 @@ PBR surfaces use shared 128×128 procedural base-color, roughness and tangent no
 
 Arriving shipments and completed QC show a centered popup with product names and the next action. Simultaneous items are grouped, including work completed by hired staff. QC results retain automatic warehouse storage; **Buka gudang** opens inventory filtered to warehouse stock. Existing events do not replay after page reload. Run `node --import tsx scripts/workflow-smoke.mjs` against a running server to exercise delivery, QC and warehouse navigation in isolated desktop/mobile fixtures.
 
+The pause menu now has eight lighting controls saved independently in `senar.lighting`: approximate GI (hemisphere/IBL), filmic HDR lighting, lightweight volumetric shafts, soft shadows, character contact shadows, direct real-time lights, baked static AO, and High-quality planar floor reflections. HDR reflections use half-float targets when supported and fall back to RGBA8 otherwise. Preset changes preserve these choices. Ray tracing, path tracing and SSR are explicitly listed as unimplemented; the current floor reflection is planar. Light bleeding is described as an artifact to mitigate, rather than an effect to enable. `scripts/lighting-options-smoke.mjs` checks controls, renderer modes, dependencies and reload behavior.
+
+The initial shop view is slightly wider (10% smaller framing on desktop, 5% on mobile), with manual zoom preserved. QC offers **Centang semua box / Hapus semua centang** and still requires all six checks before submission. Only checked, non-defective, non-reserved Display units can be sold. Empty-stock or unaffordable above-market visits show varied in-world speech bubbles before departure. Offers bind to a specific unit, so a missing unit cannot silently be replaced by another. Market prices are guidance: the former 130% sale cap and random refusal were removed. A valid full-price sale succeeds when the unit is available and the buyer can afford it. Run `scripts/retail-smoke.mjs` for isolated desktop/mobile retail scenarios.
+
 ```sh
 npm test
 npm run typecheck

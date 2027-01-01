@@ -2,6 +2,9 @@
 
 Verified in this workspace:
 
+- PBR material update: 89 unit tests, strict TypeScript and production build pass. Tests cover dielectric/metal separation, bounded physical factors, deterministic tint-neutral surface maps, normalized tangent normals, and complete per-part material attributes on all guitar/pedal meshes while preserving one geometry batch. Surface textures are shared by type and do not add scene-render passes. High enables lacquer clearcoat; Medium/Low retain PBR without that layer. GTX 1650 Ti hardware FPS has not been measured.
+- Production WebKit PBR regression: full 26-guitar store passed day/night, camera orbit and movement checks with floor reflections and HD still active. The Breeze 112 product preview was opened and rendered with the shared physical shader; no page or shader errors. Store and preview screenshots were inspected. Run with `PREVIEW_PRODUCT="Breeze 112"` and `DISPLAY_FIXTURE=26` using `scripts/lighting-smoke.mjs` to include the preview check.
+
 - Workflow popups: 86 unit tests, strict TypeScript and production build pass. Server snapshot transitions detect arrivals (including parcels received by staff in the same update) and completed manual/automated QC. Pending events merge by type and ID, first hydration does not replay old events, and device-link changes clear the queue. Popups use the existing focus-trapped dialog, with centered desktop/mobile placement, dismissal and contextual actions. QC retains the existing automatic warehouse storage; its action opens inventory filtered to Gudang.
 - Production WebKit workflow regression (`scripts/workflow-smoke.mjs`): passed at 1280×800 and 360×740 with isolated in-memory saves. Verified arrival popup, receiving, six QC checks, QC popup, warehouse filtering, one visible dialog, centered bounds and no stale popup after reload; no page errors. Desktop/mobile screenshots were inspected.
 

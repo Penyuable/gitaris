@@ -2,6 +2,13 @@
 import { create } from "zustand";
 import type { State, Command } from "@/game/engine";
 import {
+  DEFAULT_LIGHTING,
+  readLightingSettings,
+  writeLightingSettings,
+  type LightingSettings,
+  type LightingKey,
+} from "./lighting-settings";
+import {
   workflowAlerts,
   mergeWorkflowAlerts,
   type WorkflowAlert,
@@ -29,6 +36,8 @@ export type Panel =
   | "dayEnd"
   | null;
 interface Store {
+  lighting: LightingSettings;
+  setLighting: (key: LightingKey, value: boolean) => void;
   alerts: WorkflowAlert[];
   dismissAlert: () => void;
   inventoryFilter: string;
@@ -59,6 +68,19 @@ let pending = 0;
 let commandToken = "";
 
 export const useGame = create<Store>((set, get) => ({
+  lighting: { ...DEFAULT_LIGHTING },
+  setLighting: (key, value) => {
+    if (!Object.hasOwn(DEFAULT_LIGHTING, key) || typeof value !== "boolean")
+      return;
+    const lighting = { ...get().lighting, [key]: value };
+    const saved = writeLightingSettings(lighting);
+    set({
+      lighting,
+      graphicsSaveError: saved
+        ? null
+        : "Pencahayaan diterapkan, tetapi browser memblokir penyimpanan. Pilihan hanya berlaku sampai halaman dimuat ulang.",
+    });
+  },
   alerts: [],
   dismissAlert: () => set((s) => ({ alerts: s.alerts.slice(1) })),
   inventoryFilter: "Semua",
@@ -77,7 +99,8 @@ export const useGame = create<Store>((set, get) => ({
   bloom: DEFAULT_GRAPHICS.bloom,
   graphicsSaveError: null,
   performanceStep: 0,
-  loadGraphics: () => set(readGraphicsSettings()),
+  loadGraphics: () =>
+    set({ ...readGraphicsSettings(), lighting: readLightingSettings() }),
   setBloom: (bloom) => {
     const saved = writeGraphicsSettings({ quality: get().quality, bloom });
     set({

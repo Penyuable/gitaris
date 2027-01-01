@@ -58,6 +58,10 @@ import { Instrument } from "./Instrument";
 import StoreSign from "./StoreSign";
 import StoreDecorations from "./StoreDecorations";
 import { defaultAppearance, storeStyles } from "@/game/customization";
+import SurfaceMaterial from "./SurfaceMaterial";
+import type { Surface } from "@/game/pbr";
+import { lightingProfile } from "@/game/lighting-profile";
+import { LightingRenderer, VolumetricBeams } from "./LightingRenderer";
 
 // All parallel planks share a single draw call, including their color variations.
 function Planks({
@@ -95,7 +99,7 @@ function Planks({
       receiveShadow
     >
       <boxGeometry args={size} />
-      <meshStandardMaterial roughness={0.78} />
+      <SurfaceMaterial surface="floor" />
     </instancedMesh>
   );
 }
@@ -105,12 +109,14 @@ function Box({
   s,
   c,
   r = 0,
+  surface = "wood",
   ...props
 }: {
   p: [number, number, number];
   s: [number, number, number];
   c: string;
   r?: number;
+  surface?: Surface;
   castShadow?: boolean;
   rotation?: [number, number, number];
 }) {
@@ -118,7 +124,7 @@ function Box({
     return (
       <mesh position={p} castShadow receiveShadow {...props}>
         <boxGeometry args={s} />
-        <meshStandardMaterial color={c} roughness={0.78} />
+        <SurfaceMaterial color={c} surface={surface} />
       </mesh>
     );
   return (
@@ -131,12 +137,12 @@ function Box({
       receiveShadow
       {...props}
     >
-      <meshStandardMaterial color={c} roughness={0.78} />
+      <SurfaceMaterial color={c} surface={surface} />
     </RoundedBox>
   );
 }
 function CharacterBox(props: Parameters<typeof Box>[0]) {
-  return <Box {...props} castShadow={false} />;
+  return <Box surface="fabric" {...props} castShadow={false} />;
 }
 const stations = [
   {
@@ -489,7 +495,7 @@ function Plant({ position }: { position: [number, number, number] }) {
     <group position={position}>
       <mesh position={[0, 0.25, 0]} castShadow>
         <cylinderGeometry args={[0.27, 0.2, 0.5, 12]} />
-        <meshStandardMaterial color="#dfd2b7" />
+        <SurfaceMaterial surface="ceramic" color="#dfd2b7" />
       </mesh>
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <mesh
@@ -543,12 +549,16 @@ function PedalCase({
       ))}
       <mesh position={[0, 0.56, 0.525]}>
         <planeGeometry args={[2.02, 0.88]} />
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           transparent
           opacity={0.13}
           depthWrite={false}
           color="#bce6df"
           roughness={0.09}
+          metalness={0}
+          clearcoat={0.9}
+          clearcoatRoughness={0.08}
+          ior={1.5}
         />
       </mesh>
     </group>
@@ -590,6 +600,7 @@ function Room({
     [appearance.color],
   );
   const { extra, stages } = premises(game);
+  const baked = useGame((s) => s.lighting.baked);
   const { guitars, accessories, table, cabinet } = displayLayout(game);
   const guitarSlots = guitarDisplay(game);
   // Fit legacy saves with more than six pedals without losing stock.
@@ -606,18 +617,20 @@ function Room({
   const tableLevel = tier(game, "table");
   return (
     <group>
-      <FloorOcclusion
-        extra={extra}
-        front={front}
-        projected={!dynamic}
-        density={aoDensity}
-        layout={[
-          ...appearance.placedDecorations,
-          ...game.upgrades,
-          ...guitars.map((item) => item.id),
-        ].join("|")}
-      />
-      <WallOcclusion extra={extra} front={front} />
+      {baked && (
+        <FloorOcclusion
+          extra={extra}
+          front={front}
+          projected={!dynamic}
+          density={aoDensity}
+          layout={[
+            ...appearance.placedDecorations,
+            ...game.upgrades,
+            ...guitars.map((item) => item.id),
+          ].join("|")}
+        />
+      )}
+      {baked && <WallOcclusion extra={extra} front={front} />}
       <Box
         p={[extra / 2, -0.22, front / 2]}
         s={[11.6 + extra, 0.42, 9.3 + front]}
@@ -640,16 +653,19 @@ function Room({
         p={[extra / 2, 1.6, -4.4]}
         s={[11.4 + extra, 3.2, 0.16]}
         c={palette.walls}
+        surface="plaster"
       />
       <Box
         p={[-5.6, 1.6, front / 2]}
         s={[0.16, 3.2, 8.9 + front]}
         c={palette.walls}
+        surface="plaster"
       />
       <Box
         p={[5.6 + extra, 0.38, front / 2]}
         s={[0.16, 0.76, 8.9 + front]}
         c={palette.walls}
+        surface="plaster"
       />
       <Box
         p={[extra / 2, 0.13, -4.25]}
@@ -724,15 +740,35 @@ function Room({
         c={appearance.color}
         r={0.06}
       />
-      <Box p={[-3.8, 1.18, 1.7]} s={[3.02, 0.14, 1.34]} c={palette.top} />
-      <Box p={[-4.2, 1.65, 1.6]} s={[0.82, 0.62, 0.09]} c="#333d35" />
-      <Box p={[-4.2, 1.66, 1.66]} s={[0.72, 0.49, 0.025]} c="#b5c9a4" />
+      <Box
+        p={[-3.8, 1.18, 1.7]}
+        s={[3.02, 0.14, 1.34]}
+        c={palette.top}
+        surface="ceramic"
+      />
+      <Box
+        p={[-4.2, 1.65, 1.6]}
+        s={[0.82, 0.62, 0.09]}
+        c="#333d35"
+        surface="plastic"
+      />
+      <Box
+        p={[-4.2, 1.66, 1.66]}
+        s={[0.72, 0.49, 0.025]}
+        c="#b5c9a4"
+        surface="plastic"
+      />
       <Box p={[-4.2, 1.34, 1.6]} s={[0.08, 0.4, 0.09]} c="#454c3d" />
       <Box p={[-4.2, 1.28, 1.9]} s={[0.65, 0.04, 0.25]} c="#4d5448" />
       <Box p={[-3, 1.35, 1.8]} s={[0.4, 0.23, 0.35]} c="#465043" />
       <StoreSign kind="counter" name={appearance.name} logo={appearance.logo} />
 
-      <Box p={[0.5, 1.07, -0.1]} s={[2.3, 0.12, 1.15]} c={palette.top} />
+      <Box
+        p={[0.5, 1.07, -0.1]}
+        s={[2.3, 0.12, 1.15]}
+        c={palette.top}
+        surface="ceramic"
+      />
       {table.map((item, i) => (
         <Instrument
           key={item.id}
@@ -795,7 +831,12 @@ function Room({
         />
       ))}
       <Box p={[4.4, 0.52, -2.8]} s={[1.7, 0.95, 1.1]} c={palette.wood} />
-      <Box p={[4.4, 1.05, -2.8]} s={[1.9, 0.12, 1.3]} c={palette.top} />
+      <Box
+        p={[4.4, 1.05, -2.8]}
+        s={[1.9, 0.12, 1.3]}
+        c={palette.top}
+        surface="ceramic"
+      />
       <Instrument
         product={
           catalog.find(
@@ -811,8 +852,18 @@ function Room({
         (item, i) =>
           item && (
             <group key={item.id} position={[2.6 + i * 0.75, 0, 0.6]}>
-              <Box p={[0, 0.1, 0]} s={[0.5, 0.1, 0.55]} c="#414b3e" />
-              <Box p={[0, 0.65, -0.12]} s={[0.045, 1.2, 0.045]} c="#414b3e" />
+              <Box
+                p={[0, 0.1, 0]}
+                s={[0.5, 0.1, 0.55]}
+                c="#414b3e"
+                surface="metal"
+              />
+              <Box
+                p={[0, 0.65, -0.12]}
+                s={[0.045, 1.2, 0.045]}
+                c="#414b3e"
+                surface="metal"
+              />
               <Instrument
                 product={item.product}
                 position={[0, 0.455, 0]}
@@ -829,6 +880,7 @@ function Room({
             p={[4.3 + (i % 2) * 0.7, 0.5 + Math.floor(i / 2) * 0.55, 2.5]}
             s={[0.65, 0.55, 0.65]}
             c="#c6a16c"
+            surface="paper"
           />
           <Box
             p={[4.3 + (i % 2) * 0.7, 0.78 + Math.floor(i / 2) * 0.55, 2.5]}
@@ -837,7 +889,12 @@ function Room({
           />
         </group>
       ))}
-      <Box p={[0, 0.04, 3.5]} s={[2.2, 0.04, 1.05]} c="#6f7d5f" />
+      <Box
+        p={[0, 0.04, 3.5]}
+        s={[2.2, 0.04, 1.05]}
+        c="#6f7d5f"
+        surface="fabric"
+      />
       <StoreSign kind="mat" />
       <Plant position={[-5, 0, 3.6]} />
       <Plant position={[2.4, 0, -3.65]} />
@@ -853,7 +910,8 @@ function Room({
           <Box p={[0, 0.3, 0]} s={[0.025, 0.6, 0.025]} c="#5d6350" />
           <mesh castShadow>
             <coneGeometry args={[0.38, 0.24, 16, 1, true]} />
-            <meshStandardMaterial
+            <SurfaceMaterial
+              surface="metal"
               color={palette.fixtures}
               side={THREE.DoubleSide}
             />
@@ -900,6 +958,7 @@ function Room({
                 <Box
                   p={[center, 0.04, 0]}
                   s={[2.6, 0.025, 3.5]}
+                  surface="fabric"
                   c={palette.trim}
                 />
               </>
@@ -909,6 +968,7 @@ function Room({
                 <Box
                   p={[2.3, 0.035, line - 1.1]}
                   s={[14.8, 0.02, 0.84]}
+                  surface="fabric"
                   c={stage === 2 ? palette.trim : appearance.color}
                 />
                 <Box
@@ -942,6 +1002,7 @@ function Room({
                     p={[0, 0.76, 0]}
                     s={[2.9, 0.08, glass ? 1.1 : 0.93]}
                     c={palette.top}
+                    surface="ceramic"
                   />
                   {[-0.9, 0, 0.9].map((offset, i) => {
                     const unit =
@@ -1004,11 +1065,13 @@ function Room({
                     <Box
                       p={[0, 0.1, 0]}
                       s={[0.5, 0.1, 0.55]}
+                      surface="metal"
                       c={palette.trim}
                     />
                     <Box
                       p={[0, 0.65, -0.12]}
                       s={[0.045, 1.2, 0.045]}
+                      surface="metal"
                       c={palette.trim}
                     />
                     {stand && (
@@ -1276,6 +1339,12 @@ export default function StoreScene() {
   const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
   const { extra, front } = floorSize(stages);
   const bloom = useGame((s) => s.bloom);
+  const lighting = useGame((s) => s.lighting);
+  const accent = useGame((s) => s.game?.appearance.color ?? "#69755b");
+  const bounceColor = useMemo(
+    () => new THREE.Color(accent).lerp(look.hemiGround, 0.8),
+    [accent, look],
+  );
   const lightTarget = useMemo(() => new THREE.Object3D(), []);
   const shadowRadius = Math.hypot((11.8 + extra) / 2, (9.5 + front) / 2) + 2;
   const lightingLayout = useGame((s) =>
@@ -1291,7 +1360,7 @@ export default function StoreScene() {
         ].join("|")
       : "",
   );
-  const reflectionLayout = `${lightingLayout}|${look.sun.getHexString()}|${look.sunPower.toFixed(3)}|${look.hemiPower.toFixed(3)}`;
+  const reflectionLayout = `${lightingLayout}|${look.sun.getHexString()}|${look.sunPower.toFixed(3)}|${look.hemiPower.toFixed(3)}|${JSON.stringify(lighting)}`;
   const quality = useGame((s) => s.quality);
   const [step, setStep] = useState(0);
   const [viewport, setViewport] = useState({ width: 1920, height: 1080 });
@@ -1306,12 +1375,21 @@ export default function StoreScene() {
   useEffect(() => {
     useGame.setState({ performanceStep: step });
   }, [step]);
-  const profile = graphicsProfile(mobile, quality, step, viewport);
+  const profile = lightingProfile(
+    graphicsProfile(mobile, quality, step, viewport),
+    lighting,
+  );
   const panel = useGame((s) => s.panel ?? (s.alerts.length ? "pause" : null));
   return (
     <>
       <Canvas
-        shadows={profile.dynamic}
+        shadows={
+          profile.dynamic
+            ? lighting.softShadows
+              ? "soft"
+              : "percentage"
+            : false
+        }
         frameloop={panel ? "demand" : "always"}
         dpr={profile.dpr}
         camera={{ position: [13 + extra / 2, 12, 17 + front / 2], fov: 36 }}
@@ -1323,7 +1401,12 @@ export default function StoreScene() {
             reduce={() => setStep((n) => Math.min(2, n + 1))}
           />
         )}
-        <StudioReflections />
+        <LightingRenderer
+          settings={lighting}
+          dynamic={profile.dynamic}
+          volumetric={profile.volumetric}
+        />
+        <StudioReflections indirect={lighting.gi} />
         {profile.dynamic && (
           <ShadowBudget layout={lightingLayout} mapSize={profile.mapSize} />
         )}
@@ -1345,17 +1428,19 @@ export default function StoreScene() {
         />
         <ambientLight
           intensity={
-            weights.day * (profile.lamps ? 0.52 : 0.72) +
-            weights.sunset * (profile.lamps ? 0.45 : 0.58) +
-            weights.night * 0.38
+            lighting.gi
+              ? weights.day * (profile.lamps ? 0.52 : 0.72) +
+                weights.sunset * (profile.lamps ? 0.45 : 0.58) +
+                weights.night * 0.38
+              : 0.12
           }
         />
         <hemisphereLight
           color={look.hemiSky}
-          groundColor={look.hemiGround}
-          intensity={look.hemiPower}
+          groundColor={bounceColor}
+          intensity={lighting.gi ? look.hemiPower : 0}
         />
-        {weights.night > 0.01 && !profile.lamps && (
+        {lighting.realtime && weights.night > 0.01 && !profile.lamps && (
           <pointLight
             position={[0, 4, 0]}
             color="#ffd59b"
@@ -1367,7 +1452,7 @@ export default function StoreScene() {
         <directionalLight
           target={lightTarget}
           position={[extra / 2 - 8, 24, front / 2 + 14]}
-          intensity={look.sunPower}
+          intensity={lighting.realtime ? look.sunPower : 0}
           color={look.sun}
           castShadow={profile.dynamic}
           shadow-mapSize={[profile.mapSize, profile.mapSize]}
@@ -1380,12 +1465,14 @@ export default function StoreScene() {
           shadow-bias={-0.00015}
         />
         <Suspense fallback={null}>
+          {profile.volumetric && <VolumetricBeams />}
           {profile.reflection && (
             <FloorReflection
               extra={extra}
               front={front}
               resolution={profile.reflectionSize}
               layout={reflectionLayout}
+              hdr={lighting.hdr}
             />
           )}
           <Room

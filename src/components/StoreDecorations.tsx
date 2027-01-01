@@ -1,20 +1,24 @@
 "use client";
 
 import type { Appearance } from "@/game/customization";
+import SurfaceMaterial from "./SurfaceMaterial";
+import type { Surface } from "@/game/pbr";
 
 function Block({
   position,
   size,
   color,
+  surface = "wood",
 }: {
   position: [number, number, number];
   size: [number, number, number];
   color: string;
+  surface?: Surface;
 }) {
   return (
     <mesh position={position} castShadow receiveShadow>
       <boxGeometry args={size} />
-      <meshStandardMaterial color={color} roughness={0.8} />
+      <SurfaceMaterial color={color} surface={surface} />
     </mesh>
   );
 }
@@ -23,7 +27,7 @@ function TallPlant({ position }: { position: [number, number, number] }) {
     <group position={position}>
       <mesh position={[0, 0.3, 0]} castShadow>
         <cylinderGeometry args={[0.25, 0.19, 0.6, 12]} />
-        <meshStandardMaterial color="#b68565" />
+        <SurfaceMaterial color="#b68565" surface="ceramic" />
       </mesh>
       {[0, 1, 2, 3, 4].map((i) => (
         <mesh
@@ -84,11 +88,13 @@ export default function StoreDecorations({
           <Block
             position={[0, 0, 0]}
             size={[3.25, 0.018, 1.65]}
+            surface="fabric"
             color="#c4ac7b"
           />
           <Block
             position={[0, 0.011, 0]}
             size={[2.96, 0.006, 1.39]}
+            surface="fabric"
             color={appearance.color}
           />
           {[-1, 0, 1].map((i) => (
@@ -98,7 +104,7 @@ export default function StoreDecorations({
               rotation={[-Math.PI / 2, 0, Math.PI / 4]}
             >
               <planeGeometry args={[0.44, 0.44]} />
-              <meshStandardMaterial color="#dfd3ae" />
+              <SurfaceMaterial color="#dfd3ae" surface="fabric" />
             </mesh>
           ))}
         </group>
@@ -120,11 +126,13 @@ export default function StoreDecorations({
               <Block
                 position={[x, 0.25, 0]}
                 size={[0.13, 0.5, 0.53]}
+                surface="metal"
                 color="#485646"
               />
               <Block
                 position={[x, 0.78, 0]}
                 size={[0.11, 0.13, 0.74]}
+                surface="metal"
                 color="#485646"
               />
             </group>
@@ -137,6 +145,7 @@ export default function StoreDecorations({
             <Block
               position={[0, 0.53, 0]}
               size={[0.6, 1.02, 0.46]}
+              surface="plastic"
               color="#414c44"
             />
             {[0.35, 0.76].map((y) => (

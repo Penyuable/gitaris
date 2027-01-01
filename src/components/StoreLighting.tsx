@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
+import { useGame } from "@/stores/game";
 import { resizeShadowTargets } from "./reflection-pass";
 import {
   floorLightmap,
@@ -149,6 +150,7 @@ export function SoftShadow({
   opacity: number;
   y: number;
 }) {
+  const enabled = useGame((s) => s.lighting.contactShadows);
   const map = useMemo(() => {
     const data = new Uint8Array(64 * 64 * 4).fill(255);
     for (let i = 0; i < 4096; i++) {
@@ -161,7 +163,7 @@ export function SoftShadow({
     return texture;
   }, []);
   useLayoutEffect(() => () => map.dispose(), [map]);
-  return (
+  return enabled ? (
     <mesh
       position={[0, y, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
@@ -176,7 +178,7 @@ export function SoftShadow({
         color="#38231b"
       />
     </mesh>
-  );
+  ) : null;
 }
 
 export function AdaptiveResolution({

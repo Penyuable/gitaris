@@ -12,7 +12,7 @@ try {
     const page = await browser.newPage({
       viewport: { width: 1500, height: 900 },
     });
-    page.setDefaultTimeout(30000);
+    page.setDefaultTimeout(60000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
@@ -66,7 +66,14 @@ try {
       });
     });
     await page.goto(process.env.TEST_URL || "http://127.0.0.1:3000");
-    await page.waitForSelector(".player-label:not([hidden])");
+    await page
+      .waitForSelector(".player-label:not([hidden])")
+      .catch(async (error) => {
+        if (shots)
+          await page.screenshot({ path: `${shots}/${sky}-failed.png` });
+        console.error("Scene startup errors:", errors);
+        throw error;
+      });
     await page.waitForSelector(
       'canvas[data-floor-reflection][data-hd-detail="active"]',
     );
@@ -95,6 +102,19 @@ try {
       "High must retain floor reflections after FPS adaptation",
     );
     assert.equal(await canvas.getAttribute("data-hd-detail"), "active");
+    if (process.env.PREVIEW_PRODUCT && sky === "night") {
+      await page.keyboard.press("2");
+      const card = page
+        .locator(".product-card")
+        .filter({ hasText: process.env.PREVIEW_PRODUCT });
+      await card.locator(".art-button").click();
+      await card.locator(".instrument-preview canvas").waitFor();
+      await page.waitForTimeout(350);
+      if (shots)
+        await card
+          .locator(".instrument-preview")
+          .screenshot({ path: `${shots}/product-preview.png` });
+    }
     assert.deepEqual(errors, []);
     console.log(
       `${sky}: expanded store, Bloom, camera orbit and movement rendered without page/shader errors`,

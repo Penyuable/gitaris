@@ -9,7 +9,7 @@ import { frameThrottle } from "@/game/store-lighting";
 import { reflectionPass, reflectionViewCache } from "./reflection-pass";
 
 // Bake studio highlights once for glossy finishes, including the product viewer.
-export function StudioReflections() {
+export function StudioReflections({ indirect = true }: { indirect?: boolean }) {
   const { scene, gl, invalidate } = useThree();
   useLayoutEffect(() => {
     if (
@@ -25,7 +25,7 @@ export function StudioReflections() {
     const previous = scene.environment,
       intensity = scene.environmentIntensity;
     scene.environment = target.texture;
-    scene.environmentIntensity = 0.26;
+    scene.environmentIntensity = 0.45;
     invalidate();
     return () => {
       scene.environment = previous;
@@ -33,6 +33,10 @@ export function StudioReflections() {
       target.dispose();
     };
   }, [scene, gl, invalidate]);
+  useLayoutEffect(() => {
+    scene.environmentIntensity = indirect ? 0.45 : 0.045;
+    invalidate();
+  }, [scene, invalidate, indirect]);
   return null;
 }
 
@@ -43,14 +47,20 @@ export function FloorReflection({
   front,
   resolution,
   layout,
+  hdr = true,
 }: {
   extra: number;
   front: number;
   resolution: number;
   layout: string;
+  hdr?: boolean;
 }) {
   const revision = useRef(layout);
   const { gl, invalidate } = useThree();
+  const floating =
+    hdr &&
+    (gl.extensions.has("EXT_color_buffer_float") ||
+      gl.extensions.has("EXT_color_buffer_half_float"));
   useLayoutEffect(() => {
     revision.current = layout;
     invalidate();
@@ -96,7 +106,9 @@ export function FloorReflection({
         },
       },
     );
-    surface.getRenderTarget().texture.type = T.UnsignedByteType;
+    surface.getRenderTarget().texture.type = floating
+      ? T.HalfFloatType
+      : T.UnsignedByteType;
     const mat = surface.material as T.ShaderMaterial;
     mat.transparent = true;
     mat.depthWrite = false;
@@ -109,14 +121,18 @@ export function FloorReflection({
       reflectionPass(scene, renderer, () => draw.apply(this, args));
     };
     return surface;
-  }, [extra, front, resolution]);
+  }, [extra, front, resolution, floating]);
   useLayoutEffect(() => {
     // Expose the effective effect for renderer diagnostics and browser regressions.
     gl.domElement.dataset.floorReflection = String(resolution);
+    gl.domElement.dataset.floorReflectionFormat = floating
+      ? "half-float"
+      : "rgba8";
     return () => {
       delete gl.domElement.dataset.floorReflection;
+      delete gl.domElement.dataset.floorReflectionFormat;
     };
-  }, [gl, resolution]);
+  }, [gl, resolution, floating]);
   useLayoutEffect(
     () => () => {
       mirror.geometry.dispose();

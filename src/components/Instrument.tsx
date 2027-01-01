@@ -6,6 +6,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Product } from "@/game/catalog";
 import { style, contours, pickups, pedalType } from "@/game/instruments";
+import { instrumentSurface } from "@/game/pbr";
+import { instrumentPbrShader } from "./SurfaceMaterial";
+import { useGame } from "@/stores/game";
 
 // Both halves of the maple cap mirror the same figure along the centre seam.
 // The catalog rasterizer samples this exact function using the mesh UVs.
@@ -71,6 +74,7 @@ export function buildInstrument(p: Product) {
     y: number,
     z: number,
     angle = 0,
+    finish = false,
   ) {
     const mesh = g.index ? g.toNonIndexed() : g;
     mesh.rotateZ(angle).translate(x, -y, z);
@@ -78,6 +82,10 @@ export function buildInstrument(p: Product) {
     const colors = new Float32Array(mesh.attributes.position.count * 3);
     for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
     mesh.setAttribute("color", new T.BufferAttribute(colors, 3));
+    const factors = instrumentSurface(c, finish);
+    const surface = new Float32Array(colors.length);
+    for (let i = 0; i < surface.length; i += 3) surface.set(factors, i);
+    mesh.setAttribute("surfacePbr", new T.BufferAttribute(surface, 3));
     parts.push(mesh);
   }
   function box(
@@ -156,7 +164,7 @@ export function buildInstrument(p: Product) {
     // vertices so the same finish appears in WebGL and the catalog renderer.
     const body =
       burst || prs ? new TessellateModifier(4, 10).modify(shell) : shell;
-    part(body, p.color, 0, 0, 1.5 - depth);
+    part(body, p.color, 0, 0, 1.5 - depth, 0, !folk);
     // Colour the actual bevel. A scaled duplicate would overhang concave cutaways.
     const { position: vertices, color: paint } = body.attributes;
     const edge = new T.Color(ivory),
@@ -1011,13 +1019,20 @@ export function Instrument({
   scale?: number;
 }) {
   const geometry = useMemo(() => buildInstrument(product), [product]);
+  const high = useGame((s) => s.quality === "Tinggi");
   return (
     <mesh {...props} geometry={geometry} castShadow>
-      <meshStandardMaterial
+      <meshPhysicalMaterial
         map={product.subcategory === "PRS-style" ? mapleTexture() : null}
         vertexColors
-        roughness={0.23}
-        metalness={0.22}
+        name="instrument-pbr"
+        roughness={1}
+        metalness={1}
+        clearcoat={high ? 0.75 : 0}
+        clearcoatRoughness={0.18}
+        envMapIntensity={1.1}
+        onBeforeCompile={instrumentPbrShader}
+        customProgramCacheKey={() => "instrument-pbr-v1"}
       />
     </mesh>
   );

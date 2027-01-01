@@ -38,6 +38,7 @@ import UpgradePanel from "./UpgradePanel";
 import TeamPanel from "./TeamPanel";
 import DayEndPanel from "./DayEndPanel";
 import WorkflowPopup from "./WorkflowPopup";
+import LightingOptions from "./LightingOptions";
 import { pedalType } from "@/game/instruments";
 import { isNight, skyWeights } from "@/game/night";
 const Preview = dynamic(() => import("./Preview"), { ssr: false });
@@ -963,13 +964,14 @@ function Panels({ panel }: { panel: Panel }) {
             onChange={(e) => setBloom(e.target.checked)}
           />
         </label>
+        <LightingOptions />
         <div className="setting-row">
           <span>Audio</span>
           <span className="muted">Senyap · aset audio belum ditambahkan</span>
         </div>
         <p className="muted" role="status">
           {graphicsSaveError ??
-            "Perubahan kualitas grafis dan Bloom disimpan otomatis di browser ini."}
+            "Kualitas grafis, Bloom, dan pencahayaan disimpan otomatis di browser ini."}
         </p>
         <p className="muted" role="status">
           {performanceStep > 0

@@ -3080,3 +3080,12 @@ body {
 .workflow-notice .button-row { justify-content: center; flex-wrap: wrap; margin-top: 22px; }
 .modal-backdrop.workflow-backdrop { align-items: center; padding: 12px; }
 .modal.workflow-dialog { width: 560px; max-height: calc(100dvh - 24px); border-radius: 18px; margin: 0; }
+
+.lighting-options h3 { margin: 26px 0 8px; }
+.lighting-options .setting-row > span { min-width: 0; flex: 1; padding-right: 14px; }
+.lighting-options .setting-row input { flex-shrink: 0; }
+.lighting-capabilities { margin: 18px 0; padding: 14px; border: 1px solid #c6cfba; border-radius: 10px; }
+.lighting-capabilities summary { cursor: pointer; font-weight: 600; }
+.lighting-capabilities dl { display: grid; gap: 14px; margin-top: 16px; }
+.lighting-capabilities dt { font-weight: 600; }
+.lighting-capabilities dd { margin: 4px 0 0; color: #6b7c61; line-height: 1.6; }

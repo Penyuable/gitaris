@@ -82,6 +82,8 @@ Desktop adaptation now reduces effects after sustained FPS below 50; mobile reta
 
 Ambient occlusion now combines tight furniture contacts, soft surrounding shade and baked wall/base/corner gradients. High desktop AO uses 48 texels per world unit, Medium 32 and mobile 24; these maps are rebuilt on layout changes rather than every frame. High also enables a five-tap, neighborhood-clamped HD sharpening composite. It shares the framebuffer capture/composite with Bloom, works with Bloom off, and preserves the existing render-pixel budget and floor reflections.
 
+PBR surfaces use shared 128×128 procedural base-color, roughness and tangent normal maps with mipmaps and anisotropic filtering. Wood, flooring, plaster, metal, plastic, fabric, ceramic and paper have separate physical properties; color maps use sRGB and material-data maps stay linear. Instruments retain one merged mesh/draw call with per-vertex roughness, metalness and clearcoat factors: chrome hardware is metallic while painted bodies, wood and pickup plastics remain dielectric. High adds a clearcoat layer to lacquered bodies, and both the store and 3D product preview use the same material shader and filtered studio environment.
+
 Arriving shipments and completed QC show a centered popup with product names and the next action. Simultaneous items are grouped, including work completed by hired staff. QC results retain automatic warehouse storage; **Buka gudang** opens inventory filtered to warehouse stock. Existing events do not replay after page reload. Run `node --import tsx scripts/workflow-smoke.mjs` against a running server to exercise delivery, QC and warehouse navigation in isolated desktop/mobile fixtures.
 
 ```sh

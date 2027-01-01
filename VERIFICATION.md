@@ -2,6 +2,9 @@
 
 Verified in this workspace:
 
+- Shadow/reflection correction: all 74 unit tests and strict TypeScript pass. New regressions cover immediate camera/zoom/layout reflection refresh, reuse while stationary, excluding sky/stars/people/decals, restoring render state after a failed capture, and disposing stale shadow targets when resolution changes. Character contact shadows move every frame; furniture shadow maps are cached until layout or quality changes. Earlier 12-Hz reflection and 20-Hz shadow limits have been removed.
+- WebKit lighting regression (`node --import tsx scripts/lighting-smoke.mjs`): passed in isolated expanded-store day/night fixtures with High quality, Bloom, camera orbit and player movement. No page or shader errors. Resulting screenshots were inspected: the reflected sky/star speckles are absent. This checks rendering behavior, not hardware frame-rate guarantees.
+
 - Production `npm run build`: passed (Next.js 15.5.31).
 - Strict TypeScript, including unused local/parameter checks: passed.
 - Current full unit suite: 57 tests passed, including five graphics-preference regressions covering preset/Bloom persistence, reload hydration, legacy Bloom settings, corrupt data, and blocked storage. Browser reload behavior is simulated through the game store and storage adapter in these tests.

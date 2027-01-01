@@ -1,11 +1,12 @@
 "use client";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as T from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { frameThrottle } from "@/game/store-lighting";
+import { reflectionPass, reflectionViewCache } from "./reflection-pass";
 
 // Bake studio highlights once for glossy finishes, including the product viewer.
 export function StudioReflections() {
@@ -41,13 +42,19 @@ export function FloorReflection({
   extra,
   front,
   resolution,
-  fps,
+  layout,
 }: {
   extra: number;
   front: number;
   resolution: number;
-  fps: number;
+  layout: string;
 }) {
+  const revision = useRef(layout);
+  const invalidate = useThree((s) => s.invalidate);
+  useLayoutEffect(() => {
+    revision.current = layout;
+    invalidate();
+  }, [layout, invalidate]);
   const mirror = useMemo(() => {
     const surface = new Reflector(
       new T.PlaneGeometry(11 + extra, 8.8 + front),
@@ -61,6 +68,7 @@ export function FloorReflection({
             color: { value: null },
             textureMatrix: { value: null },
             tDiffuse: { value: null },
+            texel: { value: new T.Vector2(2.5 / resolution, 2.5 / resolution) },
           },
           vertexShader: `uniform mat4 textureMatrix;
  varying vec4 projected;
@@ -68,15 +76,18 @@ export function FloorReflection({
  projected=textureMatrix*vec4(position,1.);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`,
-          fragmentShader: `uniform sampler2D tDiffuse;
+          fragmentShader: `uniform sampler2D tDiffuse;uniform vec2 texel;
  varying vec4 projected;
  void main(){
  vec2 uv=projected.xy/projected.w;
- vec2 d=vec2(.002,.004);
- vec3 c=texture2D(tDiffuse,uv).rgb*.4;
- c+=.15*(texture2D(tDiffuse,uv+d).rgb+texture2D(tDiffuse,uv-d).rgb+
- texture2D(tDiffuse,uv+vec2(-d.x,d.y)).rgb+texture2D(tDiffuse,uv+vec2(d.x,-d.y)).rgb);
- gl_FragColor=vec4(c,.22);
+ if(projected.w<=0.||any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;
+ vec4 c=texture2D(tDiffuse,uv)*.2;
+ c+=.12*(texture2D(tDiffuse,clamp(uv+vec2(texel.x,0.),0.,1.))+texture2D(tDiffuse,clamp(uv-vec2(texel.x,0.),0.,1.))+
+ texture2D(tDiffuse,clamp(uv+vec2(0.,texel.y),0.,1.))+texture2D(tDiffuse,clamp(uv-vec2(0.,texel.y),0.,1.)));
+ c+=.08*(texture2D(tDiffuse,clamp(uv+texel,0.,1.))+texture2D(tDiffuse,clamp(uv-texel,0.,1.))+
+ texture2D(tDiffuse,clamp(uv+vec2(-texel.x,texel.y),0.,1.))+texture2D(tDiffuse,clamp(uv+vec2(texel.x,-texel.y),0.,1.)));
+ if(c.a<.001)discard;
+ gl_FragColor=vec4(c.rgb/max(c.a,.001),c.a*.085);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,
@@ -89,13 +100,14 @@ export function FloorReflection({
     mat.depthWrite = false;
     surface.renderOrder = -1;
     const draw = surface.onBeforeRender;
-    const refresh = frameThrottle(fps);
+    const refresh = reflectionViewCache();
     surface.onBeforeRender = function (...args) {
-      if (!refresh(performance.now())) return;
-      draw.apply(this, args);
+      const [renderer, scene, camera] = args;
+      if (!refresh(camera, revision.current)) return;
+      reflectionPass(scene, renderer, () => draw.apply(this, args));
     };
     return surface;
-  }, [extra, front, resolution, fps]);
+  }, [extra, front, resolution]);
   useLayoutEffect(
     () => () => {
       mirror.geometry.dispose();

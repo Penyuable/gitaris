@@ -105,6 +105,7 @@ function Box({
   s: [number, number, number];
   c: string;
   r?: number;
+  castShadow?: boolean;
   rotation?: [number, number, number];
 }) {
   if (!r)
@@ -127,6 +128,9 @@ function Box({
       <meshStandardMaterial color={c} roughness={0.78} />
     </RoundedBox>
   );
+}
+function CharacterBox(props: Parameters<typeof Box>[0]) {
+  return <Box {...props} castShadow={false} />;
 }
 const stations = [
   {
@@ -160,6 +164,7 @@ function Person({
   color = "#657b5c",
   player = false,
   employee = false,
+  maya = false,
   index = 0,
   labels,
   labelId,
@@ -171,6 +176,7 @@ function Person({
   color?: string;
   player?: boolean;
   employee?: boolean;
+  maya?: boolean;
   index?: number;
   labels?: Labels;
   labelId?: string;
@@ -325,33 +331,120 @@ function Person({
   });
   return (
     <group ref={group} position={position} userData={{ moving: true }}>
-      <SoftShadow width={1.32} depth={1.04} opacity={0.54} y={0.066} />
-      <Box p={[0, 0.98, 0]} s={[0.42, 0.56, 0.29]} c={color} r={0.09} />
-      <mesh position={[0, 1.48, 0]} castShadow>
-        <sphereGeometry args={[0.22, 12, 10]} />
-        <meshStandardMaterial color="#d9a37d" />
-      </mesh>
-      <mesh position={[0, 1.61, -0.025]}>
-        <sphereGeometry args={[0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color={player ? "#3d342d" : "#4e3c30"} />
-      </mesh>
-      <group ref={armL} position={[-0.29, 1.19, 0]}>
-        <Box p={[0, -0.21, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
+      <SoftShadow width={1.05} depth={0.85} opacity={0.42} y={0.03} />
+      <group position={[0, -0.0775, 0]}>
+        <CharacterBox
+          p={[0, 0.98, 0]}
+          s={maya ? [0.38, 0.55, 0.27] : [0.42, 0.56, 0.29]}
+          c={color}
+          r={0.09}
+        />
+        <mesh position={[0, 1.48, 0]} castShadow={false}>
+          <sphereGeometry args={[0.22, 12, 10]} />
+          <meshStandardMaterial color="#d9a37d" />
+        </mesh>
+        {maya ? (
+          <>
+            {/* Single rounded hair shell with a face opening, plus long locks. */}
+            <mesh position={[0, 1.5, -0.005]} castShadow={false}>
+              <sphereGeometry
+                args={[
+                  0.245,
+                  18,
+                  10,
+                  Math.PI / 2 + 0.68,
+                  Math.PI * 2 - 1.36,
+                  0,
+                  Math.PI * 0.72,
+                ]}
+              />
+              <meshStandardMaterial
+                color="#3d342d"
+                roughness={0.82}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <mesh position={[0, 1.5, -0.005]}>
+              <sphereGeometry
+                args={[0.245, 12, 8, Math.PI / 2 - 0.7, 1.4, 0, Math.PI * 0.36]}
+              />
+              <meshStandardMaterial
+                color="#3d342d"
+                roughness={0.82}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <mesh
+              position={[0, 1.17, -0.15]}
+              scale={[1.35, 1, 0.8]}
+              castShadow={false}
+            >
+              <capsuleGeometry args={[0.12, 0.5, 4, 12]} />
+              <meshStandardMaterial color="#3d342d" roughness={0.82} />
+            </mesh>
+            {[-1, 1].map((side) => (
+              <mesh
+                key={side}
+                position={[side * 0.195, 1.27, -0.025]}
+                scale={[1, 1, 1.3]}
+              >
+                <capsuleGeometry args={[0.055, 0.32, 4, 8]} />
+                <meshStandardMaterial color="#3d342d" roughness={0.82} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.61, 0]} castShadow={false} receiveShadow>
+              <cylinderGeometry args={[0.23, 0.34, 0.4, 14]} />
+              <meshStandardMaterial color="#a85d6b" roughness={0.78} />
+            </mesh>
+          </>
+        ) : (
+          <mesh position={[0, 1.61, -0.025]}>
+            <sphereGeometry
+              args={[0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
+            />
+            <meshStandardMaterial color={player ? "#3d342d" : "#4e3c30"} />
+          </mesh>
+        )}
+        <group ref={armL} position={[maya ? -0.27 : -0.29, 1.19, 0]}>
+          <CharacterBox
+            p={[0, -0.21, 0]}
+            s={[0.15, 0.5, 0.17]}
+            c={color}
+            r={0.06}
+          />
+        </group>
+        <group ref={armR} position={[maya ? 0.27 : 0.29, 1.19, 0]}>
+          <CharacterBox
+            p={[0, -0.21, 0]}
+            s={[0.15, 0.5, 0.17]}
+            c={color}
+            r={0.06}
+          />
+        </group>
+        <group ref={left} position={[-0.12, 0.72, 0]}>
+          <CharacterBox
+            p={[0, -0.27, 0]}
+            s={[0.17, 0.55, 0.19]}
+            c={maya ? "#d9a37d" : "#424945"}
+          />
+          <CharacterBox p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
+        </group>
+        <group ref={right} position={[0.12, 0.72, 0]}>
+          <CharacterBox
+            p={[0, -0.27, 0]}
+            s={[0.17, 0.55, 0.19]}
+            c={maya ? "#d9a37d" : "#424945"}
+          />
+          <CharacterBox p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
+        </group>
+        {employee && (
+          <CharacterBox
+            p={[0.095, 1.1, 0.155]}
+            s={[0.13, 0.075, 0.015]}
+            c="#f7db98"
+          />
+        )}
       </group>
-      <group ref={armR} position={[0.29, 1.19, 0]}>
-        <Box p={[0, -0.21, 0]} s={[0.15, 0.5, 0.17]} c={color} r={0.06} />
-      </group>
-      <group ref={left} position={[-0.12, 0.72, 0]}>
-        <Box p={[0, -0.27, 0]} s={[0.17, 0.55, 0.19]} c="#424945" />
-        <Box p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
-      </group>
-      <group ref={right} position={[0.12, 0.72, 0]}>
-        <Box p={[0, -0.27, 0]} s={[0.17, 0.55, 0.19]} c="#424945" />
-        <Box p={[0, -0.56, 0.05]} s={[0.2, 0.12, 0.3]} c="#e3dfd1" />
-      </group>
-      {employee && (
-        <Box p={[0.095, 1.1, 0.155]} s={[0.13, 0.075, 0.015]} c="#f7db98" />
-      )}
     </group>
   );
 }
@@ -773,6 +866,7 @@ function Room({
           <Person
             key={p.id}
             employee
+            maya={p.id === "finance-maya"}
             route={routes[p.roleKey]}
             color={p.roleKey === "finance" ? "#455978" : appearance.color}
           />
@@ -1004,7 +1098,12 @@ function SkyBackdrop({ look }: { look: ReturnType<typeof skyLook> }) {
   }, [look, material]);
   useLayoutEffect(() => () => material.dispose(), [material]);
   return (
-    <mesh renderOrder={-100} frustumCulled={false} material={material}>
+    <mesh
+      renderOrder={-100}
+      frustumCulled={false}
+      material={material}
+      userData={{ excludeFromReflection: true }}
+    >
       <planeGeometry args={[2, 2]} />
     </mesh>
   );
@@ -1104,6 +1203,22 @@ export default function StoreScene() {
   const stages = useGame((s) => (s.game ? premises(s.game).stages : 0));
   const { extra, front } = floorSize(stages);
   const bloom = useGame((s) => s.bloom);
+  const lightTarget = useMemo(() => new THREE.Object3D(), []);
+  const shadowRadius = Math.hypot((11.8 + extra) / 2, (9.5 + front) / 2) + 2;
+  const lightingLayout = useGame((s) =>
+    s.game
+      ? [
+          s.game.appearance.color,
+          s.game.appearance.style,
+          ...s.game.appearance.placedDecorations,
+          ...s.game.upgrades,
+          ...s.game.inventory
+            .filter((i) => i.location === "Display")
+            .map((i) => `${i.id}:${i.productId}:${i.fixture ?? "table"}`),
+        ].join("|")
+      : "",
+  );
+  const reflectionLayout = `${lightingLayout}|${look.sun.getHexString()}|${look.sunPower.toFixed(3)}|${look.hemiPower.toFixed(3)}`;
   const quality = useGame((s) => s.quality);
   const [step, setStep] = useState(0);
   const [viewport, setViewport] = useState({ width: 1920, height: 1080 });
@@ -1136,7 +1251,9 @@ export default function StoreScene() {
           />
         )}
         <StudioReflections />
-        {profile.dynamic && <ShadowBudget fps={profile.shadowFPS} />}
+        {profile.dynamic && (
+          <ShadowBudget layout={lightingLayout} mapSize={profile.mapSize} />
+        )}
         {bloom && profile.bloom && (
           <Bloom resolution={profile.bloomSize} fps={profile.bloomFPS} />
         )}
@@ -1168,19 +1285,21 @@ export default function StoreScene() {
             distance={22 + extra + front}
           />
         )}
+        <primitive object={lightTarget} position={[extra / 2, 0, front / 2]} />
         <directionalLight
-          position={[-8, 24, 14]}
+          target={lightTarget}
+          position={[extra / 2 - 8, 24, front / 2 + 14]}
           intensity={look.sunPower}
           color={look.sun}
           castShadow={profile.dynamic}
           shadow-mapSize={[profile.mapSize, profile.mapSize]}
-          shadow-normalBias={0.025}
+          shadow-normalBias={0.012}
           shadow-camera-far={55}
-          shadow-camera-left={-12}
-          shadow-camera-right={12 + extra}
-          shadow-camera-top={12}
-          shadow-camera-bottom={-12 - front}
-          shadow-bias={-0.001}
+          shadow-camera-left={-shadowRadius}
+          shadow-camera-right={shadowRadius}
+          shadow-camera-top={shadowRadius}
+          shadow-camera-bottom={-shadowRadius}
+          shadow-bias={-0.00015}
         />
         <Suspense fallback={null}>
           {profile.reflection && (
@@ -1188,7 +1307,7 @@ export default function StoreScene() {
               extra={extra}
               front={front}
               resolution={profile.reflectionSize}
-              fps={profile.reflectionFPS}
+              layout={reflectionLayout}
             />
           )}
           <Room

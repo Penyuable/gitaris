@@ -1,10 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
+import { resizeShadowTargets } from "./reflection-pass";
 import {
   floorLightmap,
   frameMonitor,
-  frameThrottle,
   type Blocker,
 } from "@/game/store-lighting";
 
@@ -59,6 +59,7 @@ export function FloorOcclusion({
       ref={mesh}
       position={[extra / 2, 0.027, front / 2]}
       rotation={[-Math.PI / 2, 0, 0]}
+      userData={{ excludeFromReflection: true }}
     >
       <planeGeometry args={[11 + extra, 8.8 + front]} />
       <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
@@ -91,7 +92,11 @@ export function SoftShadow({
   }, []);
   useLayoutEffect(() => () => map.dispose(), [map]);
   return (
-    <mesh position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh
+      position={[0, y, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      userData={{ excludeFromReflection: true }}
+    >
       <planeGeometry args={[width, depth]} />
       <meshBasicMaterial
         map={map}
@@ -118,9 +123,14 @@ export function AdaptiveResolution({
   return null;
 }
 
-export function ShadowBudget({ fps }: { fps: number }) {
-  const { gl, invalidate } = useThree();
-  const update = useMemo(() => frameThrottle(fps), [fps]);
+export function ShadowBudget({
+  layout,
+  mapSize,
+}: {
+  layout: string;
+  mapSize: number;
+}) {
+  const { gl, scene, invalidate } = useThree();
   useLayoutEffect(() => {
     const previous = gl.shadowMap.autoUpdate;
     gl.shadowMap.autoUpdate = false;
@@ -131,8 +141,12 @@ export function ShadowBudget({ fps }: { fps: number }) {
       gl.shadowMap.needsUpdate = true;
     };
   }, [gl, invalidate]);
-  useFrame(() => {
-    if (update(performance.now())) gl.shadowMap.needsUpdate = true;
-  });
+  // Only furniture casts shadow-map shadows. People have frame-synchronous
+  // contact decals, so an unchanged shop can reuse this map without stuttering.
+  useLayoutEffect(() => {
+    resizeShadowTargets(scene);
+    gl.shadowMap.needsUpdate = true;
+    invalidate();
+  }, [gl, scene, invalidate, layout, mapSize]);
   return null;
 }

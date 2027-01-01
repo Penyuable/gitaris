@@ -35,7 +35,6 @@ test("1080p medium avoids supersampling and extra full-scene reflection passes",
   assert.equal(profile.reflection, false);
   assert.equal(profile.lamps, false);
   assert.ok(profile.dynamic);
-  assert.ok(profile.shadowFPS <= 20);
   assert.ok(profile.mapSize <= 1024);
 });
 test("desktop pixel budgets also apply to 4K monitors", () => {
@@ -57,7 +56,6 @@ test("desktop adaptation removes expensive effects without changing the requeste
   assert.ok(!reduced.reflection && !reduced.lamps);
   assert.ok(!low.dynamic && !low.reflection && !low.bloom);
   assert.ok(high.dpr >= reduced.dpr && reduced.dpr >= low.dpr);
-  assert.ok(high.shadowFPS >= reduced.shadowFPS);
   assert.ok(high.mapSize >= reduced.mapSize);
 });
 test("desktop detects sustained sub-50 FPS without reacting to healthy 55 FPS", () => {
@@ -70,13 +68,9 @@ test("desktop detects sustained sub-50 FPS without reacting to healthy 55 FPS", 
   assert.equal(slow(2), false);
   for (let i = 0; i < 70; i++) assert.equal(slow(1 / 40), false);
 });
-test("shadow, reflection and Bloom refresh budgets do not run at the display refresh rate", () => {
+test("Bloom refresh budgets do not run at the display refresh rate", () => {
   const profile = graphicsProfile(false, "Tinggi", 0);
-  for (const fps of [
-    profile.shadowFPS,
-    profile.reflectionFPS,
-    profile.bloomFPS,
-  ]) {
+  for (const fps of [profile.bloomFPS]) {
     const refresh = frameThrottle(fps);
     let draws = 0;
     for (let frame = 0; frame < 600; frame++)

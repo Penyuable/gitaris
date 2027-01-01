@@ -55,7 +55,11 @@ export default function NightSky({
     if (active) group.current?.position.copy(camera.position);
   });
   return (
-    <group ref={group} visible={active && opacity > 0.01}>
+    <group
+      ref={group}
+      visible={active && opacity > 0.01}
+      userData={{ excludeFromReflection: true }}
+    >
       <points geometry={geometry} material={material} frustumCulled={false} />
     </group>
   );

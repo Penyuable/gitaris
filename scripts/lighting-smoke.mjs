@@ -33,6 +33,22 @@ try {
       upgrades: ["wing", "gallery", "workshop", "storage", "rack"],
       nextCustomer: 99999,
     };
+    // Optional display regression: fill purchased wing/rack slots via the
+    // actual display command, without touching any persisted player save.
+    if (process.env.DISPLAY_FIXTURE) {
+      state.upgrades = ["wing", "gallery", "rack", "table"];
+      state.inventory = Array.from(
+        { length: Number(process.env.DISPLAY_FIXTURE) },
+        (_, i) => ({
+          ...state.inventory[0],
+          id: `display-qa-${i}`,
+          productId: ["p6", "p9", "p1"][i % 3],
+          location: "Gudang",
+        }),
+      );
+      for (const item of state.inventory)
+        state = engine.applyCommand(state, { type: "display", id: item.id });
+    }
     state.appearance = {
       ...state.appearance,
       name: "Lighting QA",

@@ -2,6 +2,9 @@
 
 Verified in this workspace:
 
+- Guitar display placement: 77 unit tests pass. Every building/rack tier combination fills its purchased capacity with each inventory guitar exactly once. Three displayed guitars populate the newest wing's wall, floor stand and table first. Warehouse stock, accessories and effects remain separate; display removal and serialized saves preserve the mapping. The scene now uses this shared allocation instead of waiting for all old racks to overflow.
+- Expanded display browser checks: `DISPLAY_FIXTURE=3` and `DISPLAY_FIXTURE=26` with `scripts/lighting-smoke.mjs` passed in day/night views, camera orbit and player movement without page/shader errors. Screenshots confirm the three fixture types in the newest wing and all 26 allocated guitars at capacity. Production build and strict TypeScript pass.
+
 - Shadow/reflection correction: all 74 unit tests and strict TypeScript pass. New regressions cover immediate camera/zoom/layout reflection refresh, reuse while stationary, excluding sky/stars/people/decals, restoring render state after a failed capture, and disposing stale shadow targets when resolution changes. Character contact shadows move every frame; furniture shadow maps are cached until layout or quality changes. Earlier 12-Hz reflection and 20-Hz shadow limits have been removed.
 - WebKit lighting regression (`node --import tsx scripts/lighting-smoke.mjs`): passed in isolated expanded-store day/night fixtures with High quality, Bloom, camera orbit and player movement. No page or shader errors. Resulting screenshots were inspected: the reflected sky/star speckles are absent. This checks rendering behavior, not hardware frame-rate guarantees.
 

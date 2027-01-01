@@ -21,6 +21,7 @@ import {
   displayLayout,
 } from "@/game/business";
 import { catalog } from "@/game/catalog";
+import { guitarDisplay } from "@/game/guitar-display";
 import { createLabelProjector } from "./scene-label";
 import TouchControls, { type Stick } from "./TouchControls";
 import { useMobile } from "./useMobile";
@@ -584,6 +585,7 @@ function Room({
   );
   const { extra, stages } = premises(game);
   const { guitars, accessories, table, cabinet } = displayLayout(game);
+  const guitarSlots = guitarDisplay(game);
   // Fit legacy saves with more than six pedals without losing stock.
   const columns = Math.max(3, Math.ceil(Math.sqrt(table.length * 1.5)));
   const rows = Math.max(2, Math.ceil(table.length / columns));
@@ -673,7 +675,7 @@ function Room({
           />
           <Instrument
             product={
-              (i < 4 ? guitars[4 + i]?.product : undefined) ??
+              (i < 4 ? guitarSlots.base[4 + i]?.product : undefined) ??
               catalog[[0, 1, 30, 3, 2, 31][i]]
             }
             position={[-4.25 + i * 1.06, 1.26, -3.91]}
@@ -797,18 +799,21 @@ function Room({
         scale={0.65}
       />
       <Box p={[4.3, 0.55, -4.1]} s={[1.8, 1, 0.45]} c="#a3977c" />
-      {guitars.slice(0, 4).map((item, i) => (
-        <group key={item.id} position={[2.6 + i * 0.75, 0, 0.6]}>
-          <Box p={[0, 0.1, 0]} s={[0.5, 0.1, 0.55]} c="#414b3e" />
-          <Box p={[0, 0.65, -0.12]} s={[0.045, 1.2, 0.045]} c="#414b3e" />
-          <Instrument
-            product={item.product}
-            position={[0, 0.455, 0]}
-            scale={0.65}
-            rotation={[0, 0.32, 0.05]}
-          />
-        </group>
-      ))}
+      {guitarSlots.base.slice(0, 4).map(
+        (item, i) =>
+          item && (
+            <group key={item.id} position={[2.6 + i * 0.75, 0, 0.6]}>
+              <Box p={[0, 0.1, 0]} s={[0.5, 0.1, 0.55]} c="#414b3e" />
+              <Box p={[0, 0.65, -0.12]} s={[0.045, 1.2, 0.045]} c="#414b3e" />
+              <Instrument
+                product={item.product}
+                position={[0, 0.455, 0]}
+                scale={0.65}
+                rotation={[0, 0.32, 0.05]}
+              />
+            </group>
+          ),
+      )}
       <Box p={[4.6, 0.15, 2.75]} s={[1.5, 0.25, 1.7]} c="#9c805d" />
       {[0, 1, 2].map((i) => (
         <group key={i}>
@@ -931,8 +936,10 @@ function Room({
                     c={palette.top}
                   />
                   {[-0.9, 0, 0.9].map((offset, i) => {
-                    const index = stage * 6 + row * 3 + i;
-                    const unit = guitars[8 + racks * 6 + index];
+                    const unit =
+                      row && i !== 1
+                        ? guitarSlots.wings[stage][i === 0 ? 2 : 5]
+                        : undefined;
                     return unit ? (
                       <Instrument
                         key={i}
@@ -950,6 +957,61 @@ function Room({
                       />
                     );
                   })}
+                </group>
+              );
+            })}
+            {[0, 1].map((i) => {
+              const wall = guitarSlots.wings[stage][i * 3];
+              const stand = guitarSlots.wings[stage][i * 3 + 1];
+              return (
+                <group key={`guitar-fixtures-${i}`}>
+                  <group
+                    position={
+                      wide
+                        ? [-5.15, 1.26, line - 0.62 + i * 1.24]
+                        : [center - 0.65 + i * 1.3, 1.26, -3.91]
+                    }
+                    rotation={[0, wide ? Math.PI / 2 : 0, 0]}
+                  >
+                    <Box
+                      p={[0, -0.11, -0.09]}
+                      s={[0.11, 0.13, 0.28]}
+                      c={palette.trim}
+                    />
+                    {wall && (
+                      <Instrument
+                        product={wall.product}
+                        position={[0, 0, 0]}
+                        scale={0.7}
+                      />
+                    )}
+                  </group>
+                  <group
+                    position={
+                      wide
+                        ? [-0.9 + i * 1.05, 0, line]
+                        : [center - 0.57 + i * 1.14, 0, 0]
+                    }
+                  >
+                    <Box
+                      p={[0, 0.1, 0]}
+                      s={[0.5, 0.1, 0.55]}
+                      c={palette.trim}
+                    />
+                    <Box
+                      p={[0, 0.65, -0.12]}
+                      s={[0.045, 1.2, 0.045]}
+                      c={palette.trim}
+                    />
+                    {stand && (
+                      <Instrument
+                        product={stand.product}
+                        position={[0, 0.455, 0]}
+                        scale={0.65}
+                        rotation={[0, 0.18, 0]}
+                      />
+                    )}
+                  </group>
                 </group>
               );
             })}
@@ -979,14 +1041,17 @@ function Room({
         <group key={n} position={[2.42, 0, n === 0 ? 3.4 : 5.8 + (n - 1) * 3]}>
           <Box p={[0, 0.35, 0]} s={[2.55, 0.6, 0.5]} c={palette.wood} />
           <Box p={[0, 0.68, 0]} s={[2.62, 0.06, 0.54]} c={palette.trim} />
-          {guitars.slice(8 + n * 6, 14 + n * 6).map((item, i) => (
-            <Instrument
-              key={item.id}
-              position={[-1.05 + i * 0.42, 0.95, 0]}
-              scale={0.5}
-              product={item.product}
-            />
-          ))}
+          {guitarSlots.racks[n].map(
+            (item, i) =>
+              item && (
+                <Instrument
+                  key={item.id}
+                  position={[-1.05 + i * 0.42, 0.95, 0]}
+                  scale={0.5}
+                  product={item.product}
+                />
+              ),
+          )}
         </group>
       ))}
     </group>
